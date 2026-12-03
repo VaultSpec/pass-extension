@@ -1,0 +1,87 @@
+import { useState } from 'react'
+import { ArrowLeft, ExternalLink, LogOut } from 'lucide-react'
+import { Confirm, IconButton, Toggle } from '../../../pass-fe/web/src/ui/kit'
+import { useStore } from '../remoteStore'
+import { ext } from '../../shared/ext'
+import { AUTO_LOCK_CHOICES } from '../../shared/settings'
+import type { Settings } from '../../shared/settings'
+import { applyTheme, ask } from '../theme'
+import type { PopupContext } from './Home'
+
+export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | null; onChanged: () => void; onBack: () => void }) {
+  const store = useStore()
+  const [signingOut, setSigningOut] = useState(false)
+  const s = ctx?.settings
+  const set = async (patch: Partial<Settings>) => { await ask({ type: 'settings.set', patch }).catch(() => {}); onChanged() }
+  const inline = (on: boolean) => {
+    if (on && !ctx?.allSites) {
+      // The permission prompt needs the click, so ask before anything is awaited
+      void ext.permissions.request({ origins: ['<all_urls>'] }).then((granted) => set({ inlineMenu: granted }))
+    } else void set({ inlineMenu: on })
+  }
+  if (!s) return null
+  return (
+    <>
+      <div className="pop-head">
+        <IconButton label="Back" onClick={onBack}><ArrowLeft size={19} /></IconButton>
+        <div className="grow" style={{ fontWeight: 700 }}>Settings</div>
+      </div>
+      <div className="pop-scroll pad stack" style={{ gap: 18 }}>
+        <section className="set-section">
+          <div className="set-head"><h2>AutoFill</h2></div>
+          <div className="group">
+            <div className="set-row">
+              <div className="set-text"><span className="set-title">Show in sign-in fields</span>
+                <span className="set-desc">{ctx.allSites ? 'The VaultSpec icon and your logins appear in sign-in, sign-up and code fields.' : 'Needs access to all sites. Without it, fill from this window.'}</span></div>
+              <Toggle checked={s.inlineMenu && ctx.allSites} onChange={inline} label="Show in sign-in fields" />
+            </div>
+            <div className="set-row">
+              <div className="set-text"><span className="set-title">Offer to save logins</span>
+                <span className="set-desc">After you sign in or sign up with a password VaultSpec Pass doesn’t have.</span></div>
+              <Toggle checked={s.offerToSave} onChange={(v) => void set({ offerToSave: v })} label="Offer to save logins" />
+            </div>
+            {s.neverSave.length ? (
+              <div className="set-row">
+                <div className="set-text"><span className="set-title">Never save on</span><span className="set-desc">{s.neverSave.join(', ')}</span></div>
+                <button className="btn btn-secondary btn-sm" onClick={() => void set({ neverSave: [] })}>Clear</button>
+              </div>
+            ) : null}
+          </div>
+        </section>
+        <section className="set-section">
+          <div className="set-head"><h2>Security</h2></div>
+          <div className="group">
+            <div className="set-row">
+              <div className="set-text"><span className="set-title">Lock after</span><span className="set-desc">Without use. The vault always locks when the browser closes.</span></div>
+              <select className="select set-select" value={s.autoLock} onChange={(e) => void set({ autoLock: Number(e.target.value) })} aria-label="Lock after">
+                {AUTO_LOCK_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              </select>
+            </div>
+            <div className="set-row">
+              <div className="set-text"><span className="set-title">Appearance</span></div>
+              <select className="select set-select" value={s.theme} onChange={(e) => { const theme = e.target.value as Settings['theme']; void applyTheme(theme); void set({ theme }) }} aria-label="Appearance">
+                <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+              </select>
+            </div>
+          </div>
+        </section>
+        <section className="set-section">
+          <div className="set-head"><h2>Account</h2><p>{store.email}</p></div>
+          <div className="group">
+            <a className="set-row" href="https://pass.vaultspec.me" target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>
+              <div className="set-text"><span className="set-title">Open VaultSpec Pass on the web</span><span className="set-desc">Import, export, vaults and account security</span></div>
+              <ExternalLink size={16} className="set-chevron" />
+            </a>
+            <button className="set-row danger" onClick={() => setSigningOut(true)}>
+              <span className="set-ico"><LogOut size={17} /></span>
+              <div className="set-text"><span className="set-title">Sign out</span><span className="set-desc">Removes your account from this browser.</span></div>
+            </button>
+          </div>
+        </section>
+      </div>
+      {signingOut ? <Confirm title="Sign out?" action="Sign Out" danger onClose={() => setSigningOut(false)}
+        message="You’ll need your password and a code from your email or authenticator app to sign in again."
+        onConfirm={() => store.signOut()} /> : null}
+    </>
+  )
+}

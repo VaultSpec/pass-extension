@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker.ImportScripts"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "types": ["vite/client", "node", "chrome"],
+    "baseUrl": ".",
+    "paths": { "*": ["node_modules/@types/*", "node_modules/*"] }
+  },
+  "include": ["src", "test", "scripts/*.ts", "vite.config.ts", "pass-fe/web/src/vite-env.d.ts"]
+}

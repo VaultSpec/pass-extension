@@ -1,0 +1,45 @@
+{
+  "name": "vaultspec-pass-extension",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "VaultSpec Pass for Chrome, Firefox and Safari",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit && node scripts/build.mjs",
+    "build:chrome": "node scripts/build.mjs chrome",
+    "build:firefox": "node scripts/build.mjs firefox",
+    "build:safari": "node scripts/build.mjs safari",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint:firefox": "web-ext lint --source-dir dist/firefox",
+    "test-site": "node test/site/serve.mjs",
+    "e2e": "PASS_API=http://localhost:4321/pass CLOUD_API=http://localhost:4321/cloud/v1 ALL_SITES=1 DIST_NAME=chrome-test node scripts/build.mjs chrome && node test/e2e.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "@noble/post-quantum": "^0.7.1",
+    "fflate": "^0.8.3",
+    "hash-wasm": "^4.13.0",
+    "jsqr": "1.4.0",
+    "lucide-react": "^1.87.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tldts": "^7.6.4",
+    "uqr": "0.1.2"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.9",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "happy-dom": "^21.0.4",
+    "playwright": "^1.65.2",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "web-ext": "^10.8.0"
+  }
+}

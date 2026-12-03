@@ -1,0 +1,87 @@
+/* VaultSpec Pass extension pages: the web app's tokens and components (styles.css), sized for a popup,
+   a side panel and small frames inside web pages. */
+
+/* ─── Toolbar popup and side panel ───────────────────────────────────────── */
+
+body.ext-popup { width: 380px; height: 600px; overflow: hidden; }
+body.ext-popup.panel { width: auto; height: 100vh; }
+.ext-popup #root { height: 100%; }
+.ext-popup .auth { padding: 20px 16px; align-content: start; overflow-y: auto; height: 100%; }
+.ext-popup .auth-card { gap: 18px; }
+.ext-popup .auth-head h1 { font-size: 21px; }
+.ext-popup .auth-head .logo { width: 48px; height: 48px; }
+.ext-popup .code-inputs input { width: 42px; height: 52px; font-size: 22px; }
+.ext-popup .approve-number { font-size: 56px; padding: 20px 0; }
+.ext-popup .icon-btn { width: 32px; height: 32px; }
+
+.pop { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.pop-head { display: flex; align-items: center; gap: 6px; padding: 10px 10px 8px 12px; flex: none; border-bottom: 1px solid var(--outline); }
+.pop-head .search { flex: 1; margin: 0; }
+.pop-head .search .input { height: 34px; }
+.pop-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.pop-scroll.pad { padding: 10px 10px 20px; }
+.pop-body { flex: 1; min-height: 0; overflow-y: auto; }
+.pop-loading { height: 100%; display: grid; place-items: center; color: var(--muted); }
+
+.pop .detail { padding: 4px 14px 40px; }
+.pop .detail-head { padding: 8px 10px; max-width: none; }
+.pop .detail-hero h1 { font-size: 19px; }
+.pop .editor { padding: 6px 14px 48px; gap: 16px; }
+.pop .page-inner { padding: 12px 14px 40px; gap: 18px; }
+.pop .page-head h1 { font-size: 19px; }
+.pop .gen-actions .grow { display: none; }
+.pop .gen-actions .btn { flex: 1 1 auto; }
+.pop .gen-pin span { width: 30px; height: 44px; font-size: 20px; border-radius: 9px; }
+.pop .gen-option { flex-wrap: wrap; row-gap: 8px; }
+.pop .modal-body, .pop .modal-head, .pop .modal-foot { padding-left: 18px; padding-right: 18px; }
+.pop .list-row { padding: 6px 8px; gap: 10px; }
+.pop .list-row .title { font-size: 13.5px; }
+
+.fill-btn { height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: #fff; background: var(--gradient); flex: none; }
+.fill-btn:hover { filter: brightness(1.08); }
+.fill-btn.secondary { background: var(--raised); color: var(--text); border: 1px solid var(--outline); }
+
+.banner { display: flex; flex-direction: column; gap: 10px; margin: 10px 10px 0; padding: 12px 14px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--outline); }
+.banner .t { font-weight: 600; font-size: 14px; }
+.banner .d { color: var(--muted); font-size: 12.5px; }
+.banner .row { gap: 8px; }
+.banner.accent { border-color: color-mix(in srgb, var(--accent-text) 45%, var(--outline)); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+
+.pop-foot { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--outline); flex: none; }
+.pop-foot .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 0; border-radius: 10px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.pop-foot .tab:hover { background: var(--raised); color: var(--text); }
+.pop-foot .tab[aria-current="true"] { color: var(--accent-text); }
+
+.otp-card { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--outline); }
+.otp-card .code { font-family: var(--mono); font-size: 20px; font-weight: 600; letter-spacing: 0.04em; color: var(--accent-text); }
+.pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; text-align: left; }
+.pick:hover { background: var(--raised); }
+.pick .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--strong); flex: none; display: grid; place-items: center; }
+.pick[aria-pressed="true"] .radio { border-color: var(--accent-text); }
+.pick[aria-pressed="true"] .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-text); }
+
+/* ─── Frames inside web pages (inline menu, save and scan prompts) ───────── */
+
+html:has(body.ext-menu), html:has(body.ext-prompt), body.ext-menu, body.ext-prompt { background: transparent; height: auto; }
+.ext-menu #root, .ext-prompt #root { height: auto; }
+.frame {
+  margin: 0; background: var(--surface); border: 1px solid var(--outline); border-radius: 16px; overflow: hidden;
+  font-size: 13.5px; color: var(--text);
+}
+.frame-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px 7px 12px; border-bottom: 1px solid var(--outline); }
+.frame-head .name { font-weight: 700; font-size: 12.5px; letter-spacing: -0.01em; }
+.frame-head .host { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frame-list { max-height: 300px; overflow-y: auto; padding: 4px; }
+.frame-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border-radius: 10px; text-align: left; }
+.frame-row:hover, .frame-row[aria-selected="true"] { background: var(--raised); }
+.frame-row .t { font-weight: 600; font-size: 13px; }
+.frame-row .s { color: var(--muted); font-size: 12px; }
+.frame-row .mono { font-size: 12.5px; word-break: break-all; }
+.frame-foot { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-top: 1px solid var(--outline); }
+.frame-foot button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.frame-foot button:hover { background: var(--raised); color: var(--text); }
+.frame-note { padding: 10px 12px; color: var(--muted); font-size: 12.5px; }
+.frame-warn { margin: 6px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; background: color-mix(in srgb, var(--warning) 12%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent); }
+.frame-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.frame-body .btn { height: 36px; font-size: 13.5px; padding: 0 14px; }
+.frame-body .input, .frame-body .select { height: 38px; font-size: 13.5px; }
