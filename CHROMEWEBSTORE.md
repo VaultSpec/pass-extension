@@ -140,8 +140,7 @@ password key) is packaged too.
 Then tick all three certifications: not sold to third parties; not used or transferred for purposes unrelated to the
 single purpose; not used to determine creditworthiness or for lending.
 
-**Privacy policy URL**: https://vaultspec.me/privacy/. **Add the browser extension section first**: the policy
-doesn't cover the extension yet. A draft is in [store/privacy-policy-extension.md](store/privacy-policy-extension.md).
+**Privacy policy URL**: https://vaultspec.me/privacy/ (covers the extension under “Browser extension”).
 
 ## Distribution
 
@@ -151,7 +150,7 @@ doesn't cover the extension yet. A draft is in [store/privacy-policy-extension.m
 
 ## Before submitting
 
-- [ ] The privacy policy on vaultspec.me covers the extension.
+- [x] The privacy policy on vaultspec.me covers the extension.
 - [ ] `version` in `package.json` is higher than the published one.
 - [ ] `scripts/package.sh` ran on the commit being released.
 - [ ] The Chrome zip is loaded unpacked once and tried against the real service: sign in, fill, save, scan, lock.
