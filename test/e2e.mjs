@@ -1,7 +1,8 @@
 /**
  * End-to-end check in Chromium (Playwright) against the local test site and API stand-in (test/site/serve.mjs):
  * sign-in (emailed code, authenticator code, approval on the phone), the inline menu, filling, save and update
- * prompts, the sign-up password suggestion, QR scanning, code boxes, a cross-site frame and locking.
+ * prompts, the sign-up password suggestion, QR scanning, code boxes, a cross-site frame, locking, and the desktop app
+ * connection (a stand-in native messaging host, test/desktop-host.ts, in a throwaway profile).
  *
  *   npm run e2e                     # builds dist/chrome-test, starts the test site, runs this
  *   SHOTS=/some/dir npm run e2e     # also saves screenshots there
@@ -12,6 +13,9 @@ import { createHmac } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import assert from 'node:assert/strict'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { build } from 'vite'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const EXT = path.join(root, 'dist/chrome-test')
@@ -38,8 +42,8 @@ const server = spawn(process.execPath, [path.join(root, 'test/site/serve.mjs')],
 await new Promise((resolve) => server.stdout.on('data', (d) => { if (String(d).includes('Test site')) resolve() }))
 
 const contexts = []
-async function launch() {
-  const ctx = await chromium.launchPersistentContext('', {
+async function launch(userDataDir = '') {
+  const ctx = await chromium.launchPersistentContext(userDataDir, {
     channel: 'chromium', headless: !process.env.HEADED, viewport: { width: 1280, height: 800 },
     args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
   })
@@ -244,6 +248,94 @@ try {
   await shot(page, '11-cross-site-frame')
   ok('warning shown, logins hidden until the user chooses')
 
+  // ─── AutoFill modes and options ───
+  const setAutofill = (autofill) => sw.evaluate(async (patch) => {
+    const cur = (await chrome.storage.local.get('settings')).settings ?? {}
+    await chrome.storage.local.set({ settings: { ...cur, autofill: { ...cur.autofill, ...patch } } })
+  }, autofill)
+  const IP = `http://127.0.0.1:${new URL(SITE).port}`
+
+  step('Fill on click: one matching login fills straight away')
+  await page.goto(`${IP}/login.html`)
+  await page.fill('input[name=email]', 'carol@test.dev')
+  await page.fill('input[name=password]', 'Carol-Only-Login!')
+  await page.click('button:has-text("Log in")')
+  prompt = await frame(page, 'prompt')
+  await prompt.click('button:has-text("Save")')
+  await prompt.waitForSelector('text=Saved')
+  await setAutofill({ mode: 'click' })
+  await page.goto(`${IP}/login.html`)
+  await page.click('input[name=email]')
+  await page.waitForFunction(() => document.querySelector('input[name=password]').value === 'Carol-Only-Login!')
+  assert.equal(await page.inputValue('input[name=email]'), 'carol@test.dev')
+  assert.ok(!page.frames().some((f) => f.url().includes('/menu.html')), 'no menu with one match')
+  ok('clicking the field filled the only login for the site')
+
+  step('Fill on click: several logins still show the menu')
+  await page.goto(`${SITE}/login.html`)
+  await page.click('input[name=email]')
+  menu = await frame(page, 'menu')
+  await menu.waitForSelector('text=bob@test.dev')
+  assert.equal(await page.inputValue('input[name=email]'), '')
+  ok('two logins for localhost: the menu opened instead')
+
+  step('Fill when the page loads')
+  await setAutofill({ mode: 'pageLoad' })
+  await page.goto(`${IP}/login.html`)
+  await page.waitForFunction(() => document.querySelector('input[name=password]').value === 'Carol-Only-Login!')
+  await page.fill('input[name=email]', '')
+  await page.fill('input[name=password]', '')
+  await page.waitForTimeout(1200)
+  assert.equal(await page.inputValue('input[name=password]'), '', 'filled once per page, not again')
+  await page.goto(`${SITE}/login.html`)
+  await page.waitForTimeout(1200)
+  assert.equal(await page.inputValue('input[name=email]'), '', 'nothing filled when two logins match')
+  ok('filled on load with one match, once; left alone with two')
+
+  step('Show the menu on focus (Tab)')
+  await setAutofill({ mode: 'suggest', openOnFocus: true })
+  await page.goto(`${SITE}/login.html`)
+  await page.click('h1')
+  await page.waitForTimeout(900)
+  await page.keyboard.press('Tab')
+  menu = await frame(page, 'menu')
+  await menu.waitForSelector('text=alice@test.dev')
+  ok('tabbing into the field opened the menu')
+
+  step('Fill the code step, then sign in after filling')
+  const SITE_TOTP = 'KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TF'
+  await page.goto(`${SITE}/login-2fa.html`)
+  await page.click('input[name=email]')
+  menu = await frame(page, 'menu')
+  await menu.click('button:has-text("alice@test.dev")')
+  await noFrame(page, 'menu')
+  await page.click('button:has-text("Log in")')
+  await page.waitForURL('**/code.html')
+  await page.waitForFunction(() => document.querySelector('input[name=code]').value.length === 6)
+  assert.ok([totp(SITE_TOTP), totp(SITE_TOTP, Date.now() - 5000)].includes(await page.inputValue('input[name=code]')))
+  ok('the next page’s code field got the login’s one-time code')
+  await setAutofill({ submitAfterFill: true })
+  await page.goto(`${SITE}/login-2fa.html`)
+  await page.click('input[name=email]')
+  menu = await frame(page, 'menu')
+  await menu.click('button:has-text("alice@test.dev")')
+  await page.waitForURL('**/welcome.html', { timeout: 10000 })
+  ok('with “Sign in after filling”: login sent, code filled and sent, signed in')
+  await setAutofill({ submitAfterFill: false })
+
+  step('Settings: AutoFill modes, account settings on the web')
+  pop = await openPopup(ctx, sw, id)
+  await pop.click('button:has-text("Settings")')
+  await pop.waitForSelector('text=Fill when the page loads')
+  await pop.click('button[role=radio]:has-text("Fill on click")')
+  await pop.waitForSelector('button[role=radio][aria-checked=true]:has-text("Fill on click")')
+  assert.equal(await sw.evaluate(async () => (await chrome.storage.local.get('settings')).settings.autofill.mode), 'click')
+  assert.equal(await pop.getAttribute('a:has-text("Account settings")', 'href'), 'https://pass.vaultspec.me/#/settings')
+  await shot(pop, '12a-settings')
+  await pop.click('button[role=radio]:has-text("Show suggestions")')
+  await pop.close()
+  ok('modes switch from Settings; account settings open the web app')
+
   step('Lock')
   pop = await openPopup(ctx, sw, id)
   await pop.click('button:has-text("Lock")')
@@ -268,6 +360,99 @@ try {
   ok('the open menu refreshed after unlocking')
   await pop.close()
   await ctx.close()
+
+  step('Desktop app: pair, lock together, unlock with Touch ID, wrong account')
+  {
+    // The stand-in app, registered only in this test's own browser profile
+    const hostDir = await mkdtemp(path.join(tmpdir(), 'vsp-host-'))
+    const profile = path.join(hostDir, 'profile')
+    await build({
+      configFile: false, root, logLevel: 'warn',
+      build: { ssr: path.join(root, 'test/desktop-host.ts'), outDir: hostDir, emptyOutDir: false, target: 'node22', rollupOptions: { output: { entryFileNames: 'host.mjs' } } },
+      ssr: { noExternal: true },
+    })
+    const wrapper = path.join(hostDir, 'host.sh')
+    await writeFile(wrapper, `#!/bin/sh\nexec "${process.execPath}" "${path.join(hostDir, 'host.mjs')}" "$@"\n`)
+    await chmod(wrapper, 0o755)
+    const app = async (patch) => {
+      const now = JSON.parse(await readFile(path.join(hostDir, 'app.json'), 'utf8').catch(() => '{}'))
+      await writeFile(path.join(hostDir, 'app.json'), JSON.stringify({ ...now, ...patch }))
+    }
+    const hostLog = async () => (await readFile(path.join(hostDir, 'log.jsonl'), 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    await app({ enabled: true, signedIn: true, unlocked: true, email: 'code@test.dev', approve: 'yes', password: PASSWORD, site: SITE })
+    await mkdir(path.join(profile, 'NativeMessagingHosts'), { recursive: true })
+    await writeFile(path.join(profile, 'NativeMessagingHosts/me.vaultspec.pass.json'), JSON.stringify({
+      name: 'me.vaultspec.pass', description: 'VaultSpec Pass (test stand-in)', path: wrapper, type: 'stdio',
+      allowed_origins: ['chrome-extension://ehnikmlkfjjnhpdpcgdbpeljepoolkai/'],
+    }))
+    try {
+      const { ctx, sw, id } = await launch(profile)
+      assert.equal(id, 'ehnikmlkfjjnhpdpcgdbpeljepoolkai', 'development builds keep a fixed ID')
+      const page = await ctx.newPage()
+      await page.goto(`${SITE}/login.html`)
+      let pop = await openPopup(ctx, sw, id)
+      await pop.waitForSelector('input[type=email]')
+      await pop.fill('input[type=email]', 'code@test.dev')
+      await pop.fill('input[type=password]', PASSWORD)
+      await pop.click('button:has-text("Continue")')
+      await pop.locator('.code-inputs input').first().fill('123456')
+      await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
+      ok('signed in to the existing account')
+
+      await pop.click('button:has-text("Settings")')
+      await pop.click('button:has-text("Connect")')
+      const confirm = await pop.waitForSelector('text=/Confirm [A-Z2-9]{3}-[A-Z2-9]{3} in/')
+      const shown = (await confirm.textContent()).match(/[A-Z2-9]{3}-[A-Z2-9]{3}/)[0]
+      await shot(pop, '15-desktop-pairing')
+      await pop.waitForSelector('text=Connected', { timeout: 10000 })
+      assert.equal((await hostLog()).find((e) => e.shown)?.shown, shown)
+      await shot(pop, '16-desktop-connected')
+      ok(`paired: the app and the extension showed the same code (${shown})`)
+      await pop.close()
+
+      await app({ unlocked: false })
+      pop = await openPopup(ctx, sw, id)
+      await pop.waitForSelector('text=Unlock your vault')
+      ok('locked when the app locked')
+      await pop.close()
+
+      // The app is locked too: unlocking asks Touch ID there, which unlocks both
+      pop = await openPopup(ctx, sw, id)
+      await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
+      assert.ok((await hostLog()).some((e) => e.method === 'unlock' && e.email === 'code@test.dev'))
+      ok('unlocked through the app (Touch ID stand-in), right when the popup opened')
+      await pop.click('button:has-text("Lock")')
+      await pop.waitForSelector('text=Unlock with Touch ID')
+      await pop.waitForTimeout(1000)
+      assert.equal(await pop.locator('input[aria-label=Search]').count(), 0, 'locking in the popup doesn’t ask the app right away')
+      await shot(pop, '18-desktop-unlock-button')
+      ok('locked from the popup: Touch ID is offered, not asked for')
+      await pop.close()
+
+      await app({ email: 'someone-else@test.dev' })
+      pop = await openPopup(ctx, sw, id)
+      await pop.waitForSelector('text=signed in to a different account')
+      await shot(pop, '17-desktop-other-account')
+      await pop.fill('input[type=password]', PASSWORD)
+      await pop.getByRole('button', { name: 'Unlock', exact: true }).click()
+      await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
+      ok('another account in the app: refused, and the password still unlocks')
+
+      await app({ unlocked: false })
+      await pop.waitForTimeout(800)
+      assert.equal(await pop.locator('input[aria-label=Search]').count(), 1)
+      ok('the app locking another account leaves this one unlocked')
+
+      await pop.click('button:has-text("Settings")')
+      await pop.click('button:has-text("Disconnect")')
+      await pop.waitForSelector('button:has-text("Connect")')
+      assert.equal((await hostLog()).filter((e) => e.method === 'unpair').length, 1)
+      ok('disconnected')
+      await ctx.close()
+    } finally {
+      await rm(hostDir, { recursive: true, force: true })
+    }
+  }
 
   step('Sign in with an authenticator code')
   {

@@ -53,6 +53,12 @@ VaultSpec Pass fills your passwords and two-factor codes on the sites you use, f
 Fill where you sign in
 Click a sign-in field and pick a login. VaultSpec Pass fills the username, password and one-time code. Logins are matched to the site you're on, so a login for example.com is never offered on a look-alike domain.
 
+Fill your way
+Choose how AutoFill works: show suggestions when you click a field, fill straight away on click when the site has one login, or fill as the page loads. Optionally fill the one-time code on the next step and sign in after filling.
+
+Unlock with Touch ID
+Connect VaultSpec Pass for Mac to unlock the extension with Touch ID or your Mac password, and lock both together. You confirm a matching code in both the first time.
+
 Save as you go
 When you sign in or sign up with a password your vault doesn't have, VaultSpec Pass offers to save it, or to update the login whose password changed. Sign-up forms get a strong suggested password.
 
@@ -111,6 +117,7 @@ Fills and saves the user's passwords and one-time codes from their VaultSpec Pas
 | `storage` | Keeps the user's settings and the encrypted session (sign-in tokens and the account's encrypted key material, which can't be read without the user's password). |
 | `sidePanel` | The user can open VaultSpec Pass in Chrome's side panel to keep their vault beside the page. |
 | Host permission: `https://pass-api.vaultspec.in/*`, `https://api.vaultspec.in/*` | VaultSpec's own servers, for signing in and syncing the user's end-to-end encrypted vault. |
+| Optional permission: `nativeMessaging` | Asked for only when the user clicks Connect under VaultSpec Pass for Mac in Settings. It lets the extension talk to the VaultSpec Pass app on the same computer, so the user can unlock the extension with Touch ID or the computer password there, and lock both together. Only the account key, sealed to this extension, is passed; nothing goes over the network. |
 | Optional host permission: `<all_urls>` | Asked for only when the user turns on the in-field menu (in the popup or Settings). It shows the fill icon and menu in sign-in fields on the sites the user visits, and offers to save logins after they sign in. Without it, the extension fills only from the toolbar. It reads only form fields, never page content in general. |
 
 **Remote code**: No, I am not using remote code. All JavaScript is in the package; WebAssembly (Argon2, for the
@@ -154,7 +161,7 @@ doesn't cover the extension yet. A draft is in [store/privacy-policy-extension.m
 
 | Version | Date | Changes | Status |
 |---|---|---|---|
-| 1.0.0 | 2026-12-03 | First release: AutoFill, save prompts, Scan QR code, popup and side panel | Draft |
+| 1.0.0 | 2026-12-03 | First release: AutoFill (three modes, code step, sign in after filling), save prompts, Scan QR code, popup and side panel, unlock with VaultSpec Pass for Mac | Draft |
 
 ## Review notes
 
@@ -164,5 +171,7 @@ Things reviewers may ask about, with answers:
   in-field menu, and the extension works without it.
 - **`wasm-unsafe-eval` in the CSP**: it allows packaged WebAssembly (Argon2id, for deriving the password key). No
   code is loaded from anywhere.
+- **Native messaging**: optional, requested on the user's click in Settings, and used only to talk to VaultSpec Pass
+  for Mac (host `me.vaultspec.pass`), which the user installs separately. The extension works fully without it.
 - **Website icons**: the popup shows site icons from Google's favicon service for saved logins (the site's domain
   only), as the web app does.

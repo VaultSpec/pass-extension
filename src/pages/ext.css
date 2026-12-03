@@ -85,3 +85,12 @@ html:has(body.ext-menu), html:has(body.ext-prompt), body.ext-menu, body.ext-prom
 .frame-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .frame-body .btn { height: 36px; font-size: 13.5px; padding: 0 14px; }
 .frame-body .input, .frame-body .select { height: 38px; font-size: 13.5px; }
+
+/* The lock screen: Touch ID through the desktop app, above the password */
+.pop-unlock { height: 100%; display: flex; flex-direction: column;
+  background: radial-gradient(900px 500px at 50% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%), var(--bg); }
+.pop-unlock > .auth { flex: 1; min-height: 0; height: auto; background: none; }
+.desktop-unlock { padding: 16px 16px 0; display: grid; gap: 8px; text-align: center; }
+.desktop-unlock .error-text { justify-content: center; }
+.desktop-unlock .btn { gap: 8px; }
+.desktop-unlock p { margin: 0; }

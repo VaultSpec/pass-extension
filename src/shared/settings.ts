@@ -11,18 +11,45 @@ export interface Settings {
   /** Sites (registrable domains) where saving was turned off with “Never for this site”. */
   neverSave: string[]
   theme: 'system' | 'light' | 'dark'
+  autofill: AutofillSettings
+  /** Lock the extension when the desktop app locks (when connected). */
+  lockWithApp: boolean
 }
 
-export const DEFAULTS: Settings = { autoLock: 15, inlineMenu: true, offerToSave: true, neverSave: [], theme: 'system' }
+/**
+ * How filling starts:
+ *  - suggest: the menu opens in the field; the user picks a login.
+ *  - click: clicking a sign-in field fills the login when exactly one matches the site; otherwise the menu.
+ *  - pageLoad: as click, and a sign-in form is filled when the page loads if exactly one login matches.
+ */
+export type AutofillMode = 'suggest' | 'click' | 'pageLoad'
+
+export interface AutofillSettings {
+  mode: AutofillMode
+  /** Open the menu when a sign-in field gets focus (Tab or click), not only on click. */
+  openOnFocus: boolean
+  /** After filling a login with a one-time code, fill the code when the site asks for it. */
+  fillCodeStep: boolean
+  /** Send the form after filling a login or code. */
+  submitAfterFill: boolean
+}
+
+export const DEFAULTS: Settings = {
+  autoLock: 15, inlineMenu: true, offerToSave: true, neverSave: [], theme: 'system', lockWithApp: true,
+  autofill: { mode: 'suggest', openOnFocus: true, fillCodeStep: true, submitAfterFill: false },
+}
 const KEY = 'settings'
 
 export async function getSettings(): Promise<Settings> {
-  const got = await ext.storage.local.get(KEY)
-  return { ...DEFAULTS, ...(got[KEY] as Partial<Settings> | undefined) }
+  const got = (await ext.storage.local.get(KEY))[KEY] as Partial<Settings> | undefined
+  return { ...DEFAULTS, ...got, autofill: { ...DEFAULTS.autofill, ...got?.autofill } }
 }
 
-export async function setSettings(patch: Partial<Settings>): Promise<Settings> {
-  const next = { ...(await getSettings()), ...patch }
+export type SettingsPatch = Partial<Omit<Settings, 'autofill'>> & { autofill?: Partial<AutofillSettings> }
+
+export async function setSettings(patch: SettingsPatch): Promise<Settings> {
+  const now = await getSettings()
+  const next: Settings = { ...now, ...patch, autofill: { ...now.autofill, ...patch.autofill } }
   await ext.storage.local.set({ [KEY]: next })
   return next
 }

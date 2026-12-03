@@ -10,7 +10,7 @@
  *   code@test.dev     emailed code: 123456
  *   totp@test.dev     authenticator code for secret JBSWY3DPEHPK3PXP
  *   approve@test.dev  approval on the phone; this server approves it after a few seconds
- * Pages: /login.html, /signup.html, /2fa-setup.html (QR), /otp.html (code boxes), /framed.html (cross-site frame)
+ * Pages: /login.html, /login-2fa.html (then /code.html), /signup.html, /2fa-setup.html (QR), /otp.html (code boxes), /framed.html (cross-site frame)
  */
 import { createServer } from 'node:http'
 import { createHmac, randomUUID } from 'node:crypto'
@@ -198,6 +198,11 @@ const PAGES = {
   '/framed.html': () => page('Framed · Test Site', `<h1>A sign-in form from another site</h1>
 <p>The form below is served by <code>127.0.0.1:${PORT}</code>, a different site from this page.</p>
 <iframe src="http://127.0.0.1:${PORT}/login.html" style="width:100%;height:420px;border:1px solid #ccc;border-radius:8px"></iframe>`),
+  '/login-2fa.html': () => page('Log in · Test Site', `<h1>Log in (two steps)</h1>
+<form method="post" action="/code.html"><label>Email <input type="email" name="email" autocomplete="username"></label>
+<label>Password <input type="password" name="password" autocomplete="current-password"></label><button>Log in</button></form>`),
+  '/code.html': () => page('Two-factor code · Test Site', `<h1>Enter the code from your authenticator</h1>
+<form method="post" action="/welcome.html"><label>Code <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label><button>Verify</button></form>`),
   '/welcome.html': () => page('Welcome · Test Site', `<h1>Welcome!</h1><p>You’re signed in (not really: this is a test page).</p>`),
 }
 
@@ -215,6 +220,8 @@ createServer(async (req, res) => {
   try { body = raw && req.headers['content-type']?.includes('json') ? JSON.parse(raw) : {} } catch { /* not JSON */ }
   try {
     if (url.pathname.startsWith('/cloud/v1/')) return await cloud(req.method, url.pathname.slice('/cloud/v1'.length), body, res)
+    // For the stand-in desktop app (test/desktop-host.ts), which holds the account key as the real app does
+    if (url.pathname === '/test/account') return send(res, passAccounts.has(url.searchParams.get('email')) ? 200 : 404, passAccounts.get(url.searchParams.get('email')) ?? {})
     if (url.pathname.startsWith('/pass/')) return await pass(req.method, url.pathname.slice('/pass'.length) + url.search, body, res, req)
     const render = PAGES[url.pathname === '/' ? '/login.html' : url.pathname]
     if (render) { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); return res.end(render()) }

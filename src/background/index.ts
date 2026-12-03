@@ -5,8 +5,9 @@
  */
 import { ext } from '../shared/ext'
 import { getSettings, setSettings } from '../shared/settings'
-import type { Settings } from '../shared/settings'
+import type { SettingsPatch } from '../shared/settings'
 import * as A from './autofill'
+import * as D from './desktop'
 import { call, onVaultChange, snapshot, vault } from './vault'
 
 type Sender = chrome.runtime.MessageSender
@@ -69,15 +70,24 @@ async function registerContentScripts() {
   }
 }
 
+/** Unlock from the menu or a prompt in the page: through the desktop app when connected, else the toolbar popup. */
+async function unlockFromPage() {
+  const st = await D.status()
+  if (st.available && st.paired && st.app?.signedIn) return D.unlock()
+  return A.openPopup()
+}
+
 async function handle(msg: Msg, sender: Sender): Promise<unknown> {
   // ─── Content scripts ───
   if (fromContent(sender)) {
     switch (msg.type) {
       case 'cs.menu': return A.openMenu(sender, msg.role as never, msg.kind as never)
+      case 'cs.field': return A.fieldEvent(msg as never, sender)
+      case 'cs.codeField': return A.codeField(sender)
       case 'cs.submitted': return A.submitted(msg as never, sender)
       case 'cs.ready': return A.pageReady(sender)
       case 'cs.region': return A.regionChosen(msg as never, sender)
-      case 'cs.settings': { const s = await getSettings(); return { inlineMenu: s.inlineMenu, offerToSave: s.offerToSave } }
+      case 'cs.settings': { const s = await getSettings(); return { inlineMenu: s.inlineMenu, offerToSave: s.offerToSave, autofill: s.autofill } }
     }
     throw new A.UserError('Not allowed.')
   }
@@ -90,7 +100,7 @@ async function handle(msg: Msg, sender: Sender): Promise<unknown> {
       case 'menu.scan': return A.scanFromMenu(msg.token, sender)
       case 'menu.resize': return A.menuResize(msg.token, Number(msg.height), sender)
       case 'menu.close': return A.closeMenuFor(msg.token, sender)
-      case 'menu.unlock': return A.openPopup()
+      case 'menu.unlock': return unlockFromPage()
     }
     throw new A.UserError('Not allowed.')
   }
@@ -105,7 +115,7 @@ async function handle(msg: Msg, sender: Sender): Promise<unknown> {
       case 'prompt.close': return A.closePrompt(msg.token, sender)
       case 'prompt.resize': return A.promptResize(msg.token, Number(msg.height), sender)
       case 'prompt.reselect': return A.reselect(msg.token, sender)
-      case 'prompt.unlock': return A.openPopup()
+      case 'prompt.unlock': return unlockFromPage()
     }
     throw new A.UserError('Not allowed.')
   }
@@ -132,11 +142,15 @@ async function handle(msg: Msg, sender: Sender): Promise<unknown> {
       case 'popup.scanTab': return A.scanTab(Number(msg.tabId), Number(msg.windowId))
       case 'totp.add': return A.addTotp(msg as never)
       case 'settings.set': {
-        const next = await setSettings(msg.patch as Partial<Settings>)
+        const next = await setSettings(msg.patch as SettingsPatch)
         await syncContentScripts()
         return next
       }
       case 'permissions.changed': return syncContentScripts()
+      case 'desktop.status': return D.status()
+      case 'desktop.pair': return D.pair()
+      case 'desktop.unpair': return D.unpair()
+      case 'desktop.unlock': return D.unlock()
     }
     throw new A.UserError('Not allowed.')
   }
@@ -174,3 +188,4 @@ ext.permissions.onRemoved?.addListener(() => { void syncContentScripts() })
 // Start reading saved state now, so the first popup opens quickly
 void vault()
 void syncContentScripts()
+ext.tabs.onRemoved.addListener((tabId) => A.forgetTab(tabId))

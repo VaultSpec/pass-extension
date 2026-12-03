@@ -3,7 +3,7 @@
  * favourites and everything else. Item detail, the editor and the generator are the web app's screens.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Dices, Globe, Lock, PanelRight, Plus, ScanLine, Search, Settings as Gear, Star } from 'lucide-react'
+import { ArrowLeft, Dices, Globe, Lock, Maximize2, PanelRight, Plus, ScanLine, Search, Settings as Gear, Star } from 'lucide-react'
 import { displayTitle, matches, subtitle, typeOf } from '../../../pass-fe/web/src/lib/items'
 import type { ItemType, Payload } from '../../../pass-fe/web/src/lib/items'
 import { Confirm, IconButton, ItemIcon, Logo, useToast } from '../../../pass-fe/web/src/ui/kit'
@@ -18,7 +18,7 @@ import { ext, firefoxSidebar, hasSidePanel } from '../../shared/ext'
 import type { Settings } from '../../shared/settings'
 import { ask } from '../theme'
 import { ScanView } from './Scan'
-import { SettingsView } from './SettingsView'
+import { SettingsView, WEB_APP } from './SettingsView'
 
 export interface PopupContext {
   tab: { id: number; windowId: number; url: string; title: string } | null
@@ -133,6 +133,7 @@ export function Home() {
           <input className="input" type="search" placeholder="Search VaultSpec Pass" value={query} onChange={(e) => setQuery(e.target.value)} autoFocus aria-label="Search" />
         </div>
         <IconButton label="New item" onClick={() => setPicking(true)}><Plus size={18} /></IconButton>
+        <IconButton label="Open full page" onClick={() => { void ext.tabs.create({ url: WEB_APP }); if (!isPanel) window.close() }}><Maximize2 size={16} /></IconButton>
       </div>
       <div className="pop-scroll">
         {ctx?.pendingSave ? <SaveBanner ctx={ctx} onDone={refresh} /> : null}
