@@ -40,7 +40,7 @@ await new Promise((resolve) => server.stdout.on('data', (d) => { if (String(d).i
 const contexts = []
 async function launch() {
   const ctx = await chromium.launchPersistentContext('', {
-    channel: 'chromium', headless: !process.env.HEADED, viewport: { width: 1100, height: 800 },
+    channel: 'chromium', headless: !process.env.HEADED, viewport: { width: 1280, height: 800 },
     args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
   })
   let [sw] = ctx.serviceWorkers()
