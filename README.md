@@ -16,6 +16,20 @@ not copies.
 - **AutoFill in fields**: the VaultSpec icon appears in sign-in, sign-up and one-time-code fields. Click it (or the
   field, or press Alt+↓) for the logins saved for that site. Picking one fills the username, password and code.
   Sign-up and new-password fields get a strong password suggestion, filled into the password and confirm fields.
+- **AutoFill modes** (Settings ▸ AutoFill):
+  - *Show suggestions* (default): clicking a sign-in field opens the menu; pick a login to fill.
+  - *Fill on click*: with exactly one login for the site, clicking the username or password field fills it. With
+    several, the menu opens. The icon in the field always opens the menu.
+  - *Fill when the page loads*: a sign-in form with exactly one matching login is filled as the page loads (top
+    frame, same site, not over `http`, visible fields, once per page). Otherwise like Fill on click.
+  - Options: open the menu when a field is reached with Tab; fill the one-time code on the next step (for 5 minutes
+    after filling a login with a code, on the same site and tab); sign in after filling (sends the form; never for
+    sign-up suggestions).
+- **VaultSpec Pass for Mac** (Settings): connect the extension to the Mac app to unlock with Touch ID or the Mac
+  password, and lock when the app locks. Pairing shows the same code in both. See
+  [docs/desktop-app.md](docs/desktop-app.md); Windows and Linux apps would use the same connection.
+- **Account settings and the full page** open the web app (pass.vaultspec.me). The popup's Settings keep only the
+  extension's own options.
 - **Save and update**: after you sign in or sign up with a password the vault doesn't have, a prompt offers to save
   it, or to update the login whose password changed. “Never for this site” turns it off per site.
 - **Scan QR code** (popup and inline menu): reads an `otpauth://` QR code on the visible page and shows the account it
@@ -46,6 +60,9 @@ not copies.
   only the values you picked to fill.
 - **The popup and side panel** show your items, as the web app does. They get item contents from the background but
   never keys.
+- **The desktop app** can unlock the extension only after you pair them (comparing a code) and approve each unlock
+  there. It hands over the account key sealed to the extension's own pairing key (X-Wing, bound to the account and
+  a fresh nonce), so nothing else on the computer can read it. The app never gets anything from the extension.
 - **Strict CSP** on every extension page: scripts from the extension only (plus WebAssembly for Argon2), network
   access only to the VaultSpec APIs and the encrypted-file store, no plugins, no inline scripts.
 
@@ -58,6 +75,7 @@ not copies.
 | `storage` | Settings and the sealed session described above. |
 | `sidePanel` (Chrome) | The side panel. |
 | Host access to the VaultSpec Pass and VaultSpec Cloud APIs | Signing in and syncing. The background talks to them directly. |
+| `nativeMessaging` (optional on Chrome and Firefox, asked for when you click Connect; required on Safari) | Talking to VaultSpec Pass on this computer, to unlock with Touch ID and lock together. |
 | Access to all sites (optional, asked for in the popup or Settings; Safari asks per site) | The icon and menu in sign-in fields, save prompts, and scanning from the inline menu or side panel. Without it, fill and scan from the toolbar popup. |
 
 There's no `tabs`, `webRequest`, `cookies`, `history` or `clipboardRead` permission.
@@ -100,6 +118,9 @@ PASS_API=http://localhost:4321/pass CLOUD_API=http://localhost:4321/cloud/v1 npm
 
 then load `dist/chrome` and open http://localhost:4321. The accounts and codes are listed at the top of `serve.mjs`.
 
+`npm run e2e` also checks the desktop connection against a stand-in app (`test/desktop-host.ts`), registered only in
+the test's own throwaway browser profile.
+
 ## Layout
 
 | Path | What |
@@ -109,7 +130,8 @@ then load `dist/chrome` and open http://localhost:4321. The accounts and codes a
 | `src/pages/popup` | Popup and side panel: the web app's screens plus the site list, Scan QR code and Settings |
 | `src/pages/menu`, `src/pages/prompt` | The inline menu and the save/scan prompt, framed into pages |
 | `src/pages/remoteStore.ts` | Stands in for the web store in extension pages: mirrors the background's state, forwards actions |
-| `src/shared` | URL matching, otpauth parsing, QR decoding, settings |
+| `src/background/desktop.ts`, `src/shared/pairing.ts` | The desktop app connection: pairing, unlock, locking together |
+| `src/shared` | URL matching, otpauth parsing, QR decoding, settings, the AutoFill decision (`autofillPolicy.ts`) |
 | `scripts/build.mjs` | Builds the three browsers and writes each one's manifest |
 | `pass-fe/` | The pass-FE repository (submodule): the web app code the extension shares |
 

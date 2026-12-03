@@ -16,6 +16,8 @@ import type { OtpAccount } from '../shared/otpauth'
 import { decodeQr } from '../shared/qr'
 import type { Crop } from '../shared/qr'
 import { getSettings, setSettings } from '../shared/settings'
+import { decideFill } from '../shared/autofillPolicy'
+import type { Trigger } from '../shared/autofillPolicy'
 import type { FieldRole, FormKind } from '../content/detect'
 import type { FillValues } from '../content/fill'
 import { touch, vault } from './vault'
@@ -37,6 +39,9 @@ const menus = new Map<string, MenuSession>()
 const prompts = new Map<string, Prompt>()
 const saves = new Map<number, PendingSave>()
 const SAVE_TTL = 3 * 60_000
+/** Logins with a one-time code, filled in a tab: their code goes into the code field the site shows next. */
+const codeSteps = new Map<number, { url: string; itemId: string; at: number }>()
+const CODE_STEP_TTL = 5 * 60_000
 
 const token = () => crypto.randomUUID()
 
@@ -102,6 +107,70 @@ export async function ensureContent(tabId: number) {
   await ext.scripting.executeScript({ target: { tabId }, files: ['content.js'] })
 }
 
+/**
+ * Fills a login into one frame, after it confirms it's still on the origin the login was picked for. Remembers logins
+ * with a one-time code for the code step, and sends the form if the user asked for that.
+ */
+async function fillItem(f: { tabId: number; frameId: number; frameUrl: string }, item: Item, opts: { role?: FieldRole; only?: keyof FillValues; visibleOnly?: boolean } = {}) {
+  const { autofill } = await getSettings()
+  let values = valuesOf(item.payload)
+  if (opts.role === 'totp') values = { totp: values.totp }
+  else if (opts.only) values = { [opts.only]: values[opts.only] }
+  touch()
+  const filled = await sendToFrame<number>(f.tabId, f.frameId, {
+    type: 'fill', values, origin: siteOf(f.frameUrl)!.origin, submit: autofill.submitAfterFill, visibleOnly: !!opts.visibleOnly,
+  })
+  if (filled && autofill.fillCodeStep && values.totp && opts.role !== 'totp' && !opts.only) {
+    codeSteps.set(f.tabId, { url: f.frameUrl, itemId: item.id, at: Date.now() })
+  }
+  return filled
+}
+
+// ─── Field events: click, focus, page load ────────────────────────────────────
+
+/**
+ * A sign-in field was clicked or focused, or the page loaded with a sign-in form. Depending on the AutoFill mode, the
+ * single matching login is filled, the menu opens (returns its token), or nothing happens.
+ */
+export async function fieldEvent(msg: { trigger: Trigger; role: FieldRole; kind: FormKind; empty: boolean }, sender: Sender) {
+  const f = frameOf(sender)
+  const [s, settings] = await Promise.all([vault(), getSettings()])
+  const unlocked = s.phase.name === 'unlocked'
+  const page = siteOf(f.frameUrl)
+  if (!page) return null
+  const logins = unlocked ? loginsFor(s.items, f.frameUrl, msg.role) : []
+  const decision = decideFill(settings.autofill, {
+    trigger: msg.trigger, role: msg.role, kind: msg.kind, empty: msg.empty,
+    matches: unlocked ? logins.length : 0, crossOrigin: crossOrigin(f),
+    insecure: page.scheme === 'http' && !isLocal(page.host), topFrame: f.frameId === 0,
+  })
+  if (decision === 'menu') return { menu: openMenu(sender, msg.role, msg.kind).token }
+  if (decision === 'fill') {
+    const filled = await fillItem(f, logins[0], { role: msg.role, visibleOnly: msg.trigger === 'load' })
+    return filled ? { filled } : null
+  }
+  return null
+}
+
+/** A one-time-code field appeared: fill the code of the login just filled in this tab, if there is one. */
+export async function codeField(sender: Sender) {
+  const f = frameOf(sender)
+  const step = codeSteps.get(f.tabId)
+  if (!step) return null
+  if (Date.now() - step.at > CODE_STEP_TTL) { codeSteps.delete(f.tabId); return null }
+  if (!sameSite(step.url, f.frameUrl) || crossOrigin(f)) return null
+  const [s, { autofill }] = await Promise.all([vault(), getSettings()])
+  if (!autofill.fillCodeStep || s.phase.name !== 'unlocked') return null
+  const item = s.items.find((i) => i.id === step.itemId)
+  if (!item || !bestMatch(item.payload.urls, f.frameUrl)) return null
+  codeSteps.delete(f.tabId)
+  const filled = await fillItem(f, item, { role: 'totp' })
+  return filled ? { filled } : null
+}
+
+/** The tab went to another site: forget its code step. */
+export function forgetTab(tabId: number) { codeSteps.delete(tabId); saves.delete(tabId) }
+
 // ─── Inline menu ──────────────────────────────────────────────────────────────
 
 export function openMenu(sender: Sender, role: FieldRole, kind: FormKind) {
@@ -132,24 +201,23 @@ export async function menuState(t: unknown, sender: Sender) {
 export async function menuFill(msg: { token: string; itemId?: string; generated?: string; allowCrossOrigin?: boolean }, sender: Sender) {
   const m = menuFor(msg.token, sender)
   if (crossOrigin(m) && !msg.allowCrossOrigin) throw new UserError(`This form is on ${displayHost(m.frameUrl)}, inside another site.`, 'cross_origin')
-  let values: FillValues
+  const s = await vault()
+  let filled: number
   if (msg.generated) {
-    values = { newPassword: msg.generated }
-    const s = await vault()
     if (s.phase.name === 'unlocked') void s.rememberGenerated(msg.generated)
+    touch()
+    menus.delete(m.token)
+    // A suggested password is never sent automatically: the user finishes the sign-up form
+    filled = await sendToFrame<number>(m.tabId, m.frameId, { type: 'fill', values: { newPassword: msg.generated }, origin: siteOf(m.frameUrl)!.origin })
   } else {
-    const s = await vault()
     if (s.phase.name !== 'unlocked') throw new UserError('Unlock VaultSpec Pass first.', 'locked')
     const item = s.items.find((i) => i.id === msg.itemId)
     if (!item) throw new UserError('That login isn’t in your vault any more.')
     // The item must be for this frame's site; the menu only lists those
     if (!bestMatch(item.payload.urls, m.frameUrl)) throw new UserError('That login is for a different site.')
-    values = valuesOf(item.payload)
-    if (m.role === 'totp') values = { totp: values.totp }
+    menus.delete(m.token)
+    filled = await fillItem(m, item, { role: m.role })
   }
-  touch()
-  menus.delete(m.token)
-  const filled = await sendToFrame<number>(m.tabId, m.frameId, { type: 'fill', values, origin: siteOf(m.frameUrl)!.origin, focusedOnly: false })
   await closeMenu(m)
   if (!filled) throw new UserError('The page changed before the login could be filled.')
   return filled
@@ -425,11 +493,8 @@ export async function popupFill(msg: { tabId: number; itemId: string; force?: bo
   if (!msg.force && !bestMatch(item.payload.urls, tab.url!)) {
     throw new UserError(`${displayTitle(item.payload)} isn’t saved for ${displayHost(tab.url!)}.`, 'not_matching')
   }
-  touch()
-  let values = valuesOf(item.payload)
-  if (msg.only) values = { [msg.only]: values[msg.only] }
   await ensureContent(msg.tabId)
-  const filled = await sendToFrame<number>(msg.tabId, 0, { type: 'fill', values, origin: page.origin, focusedOnly: false })
+  const filled = await fillItem({ tabId: msg.tabId, frameId: 0, frameUrl: tab.url! }, item, { only: msg.only })
   if (!filled) throw new UserError('No sign-in form found on this page.', 'no_form')
   return filled
 }

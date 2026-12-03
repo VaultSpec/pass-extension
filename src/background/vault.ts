@@ -30,7 +30,7 @@ export interface Snapshot {
   unlocked: boolean
 }
 
-function browserName() {
+export function browserName() {
   const ua = navigator.userAgent
   if (/Firefox\//.test(ua)) return 'Firefox'
   if (/Edg\//.test(ua)) return 'Edge'

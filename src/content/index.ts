@@ -11,9 +11,11 @@
  */
 import { detectForms, formOf } from './detect'
 import type { DetectedForm, DetectedField } from './detect'
-import { fillForm } from './fill'
+import { fillForm, submitForm } from './fill'
 import type { FillValues } from './fill'
 import { ext } from '../shared/ext'
+import type { AutofillSettings } from '../shared/settings'
+import type { Trigger } from '../shared/autofillPolicy'
 
 declare global { interface Window { __vaultspecPass?: boolean } }
 
@@ -27,6 +29,7 @@ function start() {
   let forms: DetectedForm[] = []
   let inlineMenu = true
   let offerToSave = true
+  let autofill: AutofillSettings | null = null
   let active: { field: DetectedField; form: DetectedForm } | null = null
 
   const send = async <T,>(message: Record<string, unknown>): Promise<T | null> => {
@@ -81,6 +84,7 @@ function start() {
         const again = formOf(forms, active.field.el)
         active = again ? { field: again.field, form: again.form } : null
       }
+      noticeForms()
     }, 250)
   }
   forms = detectForms(document)
@@ -126,17 +130,38 @@ function start() {
     menu.removeAttribute('src')
   }
 
-  const openMenu = async () => {
-    if (!active) return
-    const reply = await send<{ token: string }>({ type: 'cs.menu', role: active.field.role, kind: active.form.kind })
-    if (!reply) return
+  const showMenu = (token: string) => {
     mount()
     menu.style.height = '220px'
-    menu.src = `${ext.runtime.getURL('menu.html')}#${reply.token}`
+    menu.src = `${ext.runtime.getURL('menu.html')}#${token}`
     menu.style.display = 'block'
     menuOpen = true
     place()
   }
+  /** The icon or Alt+↓: always the menu. */
+  const openMenu = async () => {
+    if (!active) return
+    const reply = await send<{ token: string }>({ type: 'cs.menu', role: active.field.role, kind: active.form.kind })
+    if (reply) showMenu(reply.token)
+  }
+  /** A click, focus or page load on a field: the background fills, opens the menu, or does nothing (AutoFill mode). */
+  let asking = false
+  const fieldEvent = async (trigger: Trigger, target: { field: DetectedField; form: DetectedForm }) => {
+    if (asking || menuOpen) return
+    asking = true
+    try {
+      const reply = await send<{ menu?: string; filled?: number } | null>({
+        type: 'cs.field', trigger, role: target.field.role, kind: target.form.kind, empty: !target.field.el.value,
+      })
+      if (reply?.menu && !menuOpen && document.activeElement === target.field.el) showMenu(reply.menu)
+    } finally { asking = false }
+  }
+
+  // Focus from a click is left to the click handler; focus from the keyboard (Tab) can open the menu.
+  // Focus nobody asked for (autofocus, scripts) never does.
+  let pointerAt = 0, keyAt = 0
+  addEventListener('pointerdown', (e) => { if (e.isTrusted) pointerAt = Date.now() }, true)
+  addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Tab') keyAt = Date.now() }, true)
 
   document.addEventListener('focusin', (e) => {
     const found = fieldFor(e.target)
@@ -145,6 +170,8 @@ function start() {
     if (!inlineMenu) return
     mount()
     place()
+    const now = Date.now()
+    if (autofill?.openOnFocus && now - keyAt < 800 && now - pointerAt > 800) void fieldEvent('focus', active)
   }, true)
 
   document.addEventListener('focusout', (e) => {
@@ -153,15 +180,40 @@ function start() {
     setTimeout(() => { if (!menuOpen && document.activeElement !== active?.field.el && document.activeElement !== host) hideIcon() }, 150)
   }, true)
 
-  // Clicking a sign-in field opens the menu (focus alone doesn't, so autofocus never pops it up)
+  // Clicking an empty sign-in field fills it or opens the menu, depending on the AutoFill mode
   document.addEventListener('click', (e) => {
     if (!inlineMenu || !e.isTrusted) return
     const found = fieldFor(e.target)
     if (found && !menuOpen && !found.field.el.value) {
       active = { field: found.field, form: found.form }
-      void openMenu()
+      void fieldEvent('click', active)
     } else if (!found && menuOpen && e.target !== host) closeMenu()
   }, true)
+
+  // ─── Page load and later steps: fill on page load, and the one-time-code step ───
+
+  let loadTried = false
+  const codeFieldsSeen = new WeakSet<HTMLInputElement>()
+  const noticeForms = () => {
+    if (!inlineMenu || !autofill) return
+    // Fill on page load: once per page, top frame, the first visible sign-in form
+    if (!loadTried && isTop && autofill.mode === 'pageLoad') {
+      const login = forms.find((f) => f.kind === 'login')
+      const field = login?.fields.find((x) => x.role === 'username') ?? login?.fields.find((x) => x.role === 'current-password')
+      if (login && field) {
+        loadTried = true
+        void send({ type: 'cs.field', trigger: 'load', role: field.role, kind: login.kind, empty: !field.el.value })
+      }
+    }
+    // The code step: a code field appeared after a login with a code was filled in this tab
+    if (autofill.fillCodeStep) {
+      for (const f of forms) for (const x of f.fields) {
+        if (x.role !== 'totp' || codeFieldsSeen.has(x.el) || x.el.value) continue
+        codeFieldsSeen.add(x.el)
+        void send({ type: 'cs.codeField' })
+      }
+    }
+  }
 
   icon.addEventListener('mousedown', (e) => e.preventDefault())
   icon.addEventListener('click', (e) => {
@@ -177,7 +229,7 @@ function start() {
 
   // ─── Filling ───
 
-  const fill = (values: FillValues) => {
+  const fill = (values: FillValues, opts: { visibleOnly?: boolean; submit?: boolean } = {}) => {
     forms = detectForms(document)
     const wanted = (f: DetectedForm) =>
       (values.totp != null && f.fields.some((x) => x.role === 'totp')) ||
@@ -189,7 +241,14 @@ function start() {
       target = forms.filter(wanted).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0] ?? null
     }
     if (!target) return 0
-    return fillForm(target, values)
+    if (opts.visibleOnly && !target.fields.every((x) => x.el.offsetParent !== null || x.el.getClientRects().length)) return 0
+    const n = fillForm(target, values)
+    if (n && opts.submit) {
+      const form = target
+      // Give the page's scripts a moment to take in the values before the form is sent
+      setTimeout(() => submitForm(form), 120)
+    }
+    return n
   }
 
   // ─── Saving: notice a sign-in being sent ───
@@ -285,7 +344,7 @@ function start() {
       case 'ping': reply(true); return false
       case 'fill': {
         if (msg.origin !== location.origin) { reply(0); return false }
-        const n = fill(msg.values as FillValues)
+        const n = fill(msg.values as FillValues, { visibleOnly: !!msg.visibleOnly, submit: !!msg.submit })
         closeMenu()
         reply(n)
         return false
@@ -300,10 +359,12 @@ function start() {
     return false
   })
 
-  void send<{ inlineMenu: boolean; offerToSave: boolean }>({ type: 'cs.settings' }).then((s) => {
+  void send<{ inlineMenu: boolean; offerToSave: boolean; autofill: AutofillSettings }>({ type: 'cs.settings' }).then((s) => {
     if (!s) return
     inlineMenu = s.inlineMenu
     offerToSave = s.offerToSave
+    autofill = s.autofill
+    noticeForms()
   })
   if (isTop) void send({ type: 'cs.ready' })
 }

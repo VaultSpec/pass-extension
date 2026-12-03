@@ -1,25 +1,33 @@
 import { useState } from 'react'
-import { ArrowLeft, ExternalLink, LogOut } from 'lucide-react'
+import { ArrowLeft, ExternalLink, LogOut, Settings as Gear } from 'lucide-react'
 import { Confirm, IconButton, Toggle } from '../../../pass-fe/web/src/ui/kit'
 import { useStore } from '../remoteStore'
 import { ext } from '../../shared/ext'
 import { AUTO_LOCK_CHOICES } from '../../shared/settings'
-import type { Settings } from '../../shared/settings'
+import type { AutofillMode, Settings, SettingsPatch } from '../../shared/settings'
 import { applyTheme, ask } from '../theme'
 import type { PopupContext } from './Home'
+import { DesktopSection } from './Desktop'
 
 export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | null; onChanged: () => void; onBack: () => void }) {
   const store = useStore()
   const [signingOut, setSigningOut] = useState(false)
   const s = ctx?.settings
-  const set = async (patch: Partial<Settings>) => { await ask({ type: 'settings.set', patch }).catch(() => {}); onChanged() }
+  const set = async (patch: SettingsPatch) => { await ask({ type: 'settings.set', patch }).catch(() => {}); onChanged() }
   const inline = (on: boolean) => {
     if (on && !ctx?.allSites) {
       // The permission prompt needs the click, so ask before anything is awaited
       void ext.permissions.request({ origins: ['<all_urls>'] }).then((granted) => set({ inlineMenu: granted }))
     } else void set({ inlineMenu: on })
   }
+  /** Fill on click and on page load work in the page, so they need access to all sites, as the in-field menu does. */
+  const mode = (m: AutofillMode) => {
+    if (m !== 'suggest' && !ctx?.allSites) {
+      void ext.permissions.request({ origins: ['<all_urls>'] }).then((granted) => { if (granted) void set({ inlineMenu: true, autofill: { mode: m } }) })
+    } else void set({ autofill: { mode: m } })
+  }
   if (!s) return null
+  const inPage = s.inlineMenu && ctx.allSites
   return (
     <>
       <div className="pop-head">
@@ -35,6 +43,41 @@ export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | n
                 <span className="set-desc">{ctx.allSites ? 'The VaultSpec icon and your logins appear in sign-in, sign-up and code fields.' : 'Needs access to all sites. Without it, fill from this window.'}</span></div>
               <Toggle checked={s.inlineMenu && ctx.allSites} onChange={inline} label="Show in sign-in fields" />
             </div>
+          </div>
+          {inPage ? (
+            <>
+              <div className="group" role="radiogroup" aria-label="How AutoFill starts">
+                {MODES.map(([m, title, desc]) => (
+                  <button key={m} type="button" className="pick" role="radio" aria-checked={s.autofill.mode === m} aria-pressed={s.autofill.mode === m}
+                    onClick={() => mode(m)} style={{ alignItems: 'flex-start', padding: '10px 12px' }}>
+                    <span className="radio" style={{ marginTop: 2 }} />
+                    <span className="grow" style={{ minWidth: 0 }}>
+                      <span style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>{title}</span>
+                      <span className="muted" style={{ display: 'block', fontSize: 12, lineHeight: 1.4 }}>{desc}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="group">
+                <div className="set-row">
+                  <div className="set-text"><span className="set-title">Show the menu on focus</span>
+                    <span className="set-desc">When you Tab into a sign-in field, not only when you click it.</span></div>
+                  <Toggle checked={s.autofill.openOnFocus} onChange={(v) => void set({ autofill: { openOnFocus: v } })} label="Show the menu on focus" />
+                </div>
+                <div className="set-row">
+                  <div className="set-text"><span className="set-title">Fill the code step</span>
+                    <span className="set-desc">After filling a login with a one-time code, fill the code when the site asks for it.</span></div>
+                  <Toggle checked={s.autofill.fillCodeStep} onChange={(v) => void set({ autofill: { fillCodeStep: v } })} label="Fill the code step" />
+                </div>
+                <div className="set-row">
+                  <div className="set-text"><span className="set-title">Sign in after filling</span>
+                    <span className="set-desc">Press the sign-in button for you after a login or code is filled.</span></div>
+                  <Toggle checked={s.autofill.submitAfterFill} onChange={(v) => void set({ autofill: { submitAfterFill: v } })} label="Sign in after filling" />
+                </div>
+              </div>
+            </>
+          ) : null}
+          <div className="group">
             <div className="set-row">
               <div className="set-text"><span className="set-title">Offer to save logins</span>
                 <span className="set-desc">After you sign in or sign up with a password VaultSpec Pass doesn’t have.</span></div>
@@ -65,11 +108,18 @@ export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | n
             </div>
           </div>
         </section>
+        <DesktopSection settings={s} set={set} />
         <section className="set-section">
           <div className="set-head"><h2>Account</h2><p>{store.email}</p></div>
           <div className="group">
-            <a className="set-row" href="https://pass.vaultspec.me" target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>
-              <div className="set-text"><span className="set-title">Open VaultSpec Pass on the web</span><span className="set-desc">Import, export, vaults and account security</span></div>
+            <a className="set-row" href={`${WEB_APP}/#/settings`} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>
+              <span className="set-ico"><Gear size={17} /></span>
+              <div className="set-text"><span className="set-title">Account settings</span><span className="set-desc">Password, two-factor, vaults, devices, import and export, on the web</span></div>
+              <ExternalLink size={16} className="set-chevron" />
+            </a>
+            <a className="set-row" href={WEB_APP} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>
+              <span className="set-ico"><ExternalLink size={17} /></span>
+              <div className="set-text"><span className="set-title">Open full page</span><span className="set-desc">VaultSpec Pass on the web</span></div>
               <ExternalLink size={16} className="set-chevron" />
             </a>
             <button className="set-row danger" onClick={() => setSigningOut(true)}>
@@ -85,3 +135,11 @@ export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | n
     </>
   )
 }
+
+export const WEB_APP = 'https://pass.vaultspec.me'
+
+const MODES: [AutofillMode, string, string][] = [
+  ['suggest', 'Show suggestions', 'Click or Tab into a sign-in field to see your logins for the site, then pick one.'],
+  ['click', 'Fill on click', 'Clicking a sign-in field fills it when one login matches the site. With more, you pick.'],
+  ['pageLoad', 'Fill when the page loads', 'Sign-in forms are filled as soon as they appear when one login matches. Only on secure pages, never inside another site.'],
+]

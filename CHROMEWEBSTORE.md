@@ -48,33 +48,42 @@ Fill passwords and one-time codes from your end-to-end encrypted VaultSpec Pass 
 **Description** (plain text; the store doesn't render Markdown):
 
 ```
-VaultSpec Pass fills your passwords and two-factor codes on the sites you use, from your end-to-end encrypted VaultSpec Pass vault.
+Your passwords and two-factor codes, right where you sign in.
 
-Fill where you sign in
-Click a sign-in field and pick a login. VaultSpec Pass fills the username, password and one-time code. Logins are matched to the site you're on, so a login for example.com is never offered on a look-alike domain.
+VaultSpec Pass brings your vault into Chrome. Click into a sign-in field and your logins for that site are right there. Pick one and the username, password and one-time code are filled in for you. No copying, no switching to your phone.
+
+Make AutoFill work your way
+• Show suggestions: click a field and choose a login (the default).
+• Fill on click: if the site has just one login, clicking the field fills it straight away.
+• Fill when the page loads: sign-in forms are ready before you touch them.
+You can also have the menu open when you Tab into a field, fill the code on the next step, and sign in automatically after filling.
+
+Unlock with Touch ID
+Using VaultSpec Pass for Mac? Connect the two and unlock the extension with Touch ID or your Mac password. Lock the app and the extension locks too.
 
 Save as you go
-When you sign in or sign up with a password your vault doesn't have, VaultSpec Pass offers to save it, or to update the login whose password changed. Sign-up forms get a strong suggested password.
+Sign in with a new password and VaultSpec Pass offers to save it. Change a password and it offers to update the login. Creating an account? You'll get a strong password, filled into both fields.
 
-Add two-factor codes from the setup page
-When a site shows a QR code to set up two-factor authentication, click Scan QR code. VaultSpec Pass reads it from the page and adds the code to your login, and shows the current code whenever you need it. No phone needed.
+Two-factor without the phone
+When a site shows a QR code to set up two-factor, click Scan QR code. The code is added to your login, and from then on it's filled for you with the password.
 
-Your vault in the toolbar
-Search everything, see the logins for the current site first, copy usernames, passwords and live codes, edit items, and generate passwords, usernames and PINs. Open it in Chrome's side panel to keep it beside the page.
+Everything in the toolbar
+Search your vault, see this site's logins first, copy live codes, edit items, and generate passwords, usernames and PINs. Prefer it beside the page? Open it in the side panel.
+
+Only the right site
+Logins are matched to the real website, so a login for your bank is never offered on a look-alike domain. Plain http pages get a warning.
 
 Private by design
-Everything in your vault is encrypted on your device before it's synced. VaultSpec can't read your passwords, codes or the sites you've saved. The extension has no ads, analytics or tracking. While VaultSpec Pass is unlocked your vault stays in the extension's memory, and it locks itself after 15 minutes without use (you can change this).
+Your vault is encrypted on your device before anything is synced, so VaultSpec can't read your passwords, codes or even which sites you've saved. While unlocked, your vault lives only in the extension's memory. It locks itself after 15 minutes of no use, or whenever you choose. No ads, no analytics, no tracking.
 
-Works with your other devices
-Use the VaultSpec account you already use with VaultSpec Pass on iPhone, iPad, Mac, Android and the web. Sign in with your email code, an authenticator code, or approval in VaultSpec Authenticator on your phone.
+One account everywhere
+Use the same VaultSpec account as VaultSpec Pass on iPhone, iPad, Mac, Android and the web.
 
-Access to sites
-Out of the box, VaultSpec Pass fills only the tab you open it on. To get the icon and menu in sign-in fields everywhere, allow access to all sites in Settings. You can turn this off at any time.
+Your choice of access
+Out of the box, VaultSpec Pass only touches the tab you open it on. Turn on access to all sites in Settings for AutoFill in every sign-in field, and turn it off whenever you like.
 
-Open source
-VaultSpec Pass is open source under the GPL-3.0: https://github.com/VaultSpec/pass-extension
-
-Help: support@vaultspec.in
+Open source under GPL-3.0: https://github.com/VaultSpec/pass-extension
+Questions? support@vaultspec.in
 ```
 
 **Homepage URL**: https://vaultspec.me/pass/
@@ -87,10 +96,11 @@ Help: support@vaultspec.in
 |---|---|---|
 | Store icon | 128×128 | `public/icons/icon-128.png` |
 | Screenshot 1: filling from the field | 1280×800 | `store/screenshot-1-fill.png` |
-| Screenshot 2: save prompt | 1280×800 | `store/screenshot-2-save.png` |
-| Screenshot 3: scanning a 2FA QR code | 1280×800 | `store/screenshot-3-scan.png` |
-| Screenshot 4: popup list and item | 1280×800 | `store/screenshot-4-popup.png` |
-| Screenshot 5: sign-up suggestion | 1280×800 | `store/screenshot-5-signup.png` |
+| Screenshot 2: AutoFill modes | 1280×800 | `store/screenshot-2-autofill.png` |
+| Screenshot 3: unlock with Touch ID | 1280×800 | `store/screenshot-3-touch-id.png` |
+| Screenshot 4: save prompt | 1280×800 | `store/screenshot-4-save.png` |
+| Screenshot 5: popup list and item | 1280×800 | `store/screenshot-5-popup.png` |
+| Extra (Firefox only; Chrome takes 5): scanning a 2FA QR code, sign-up suggestion | 1280×800 | `store/screenshot-6-scan.png`, `store/screenshot-7-signup.png` |
 | Small promo tile | 440×280 | `store/promo-small-440x280.png` |
 | Marquee promo tile | 1400×560 | `store/promo-marquee-1400x560.png` |
 
@@ -111,6 +121,7 @@ Fills and saves the user's passwords and one-time codes from their VaultSpec Pas
 | `storage` | Keeps the user's settings and the encrypted session (sign-in tokens and the account's encrypted key material, which can't be read without the user's password). |
 | `sidePanel` | The user can open VaultSpec Pass in Chrome's side panel to keep their vault beside the page. |
 | Host permission: `https://pass-api.vaultspec.in/*`, `https://api.vaultspec.in/*` | VaultSpec's own servers, for signing in and syncing the user's end-to-end encrypted vault. |
+| Optional permission: `nativeMessaging` | Asked for only when the user clicks Connect under VaultSpec Pass for Mac in Settings. It lets the extension talk to the VaultSpec Pass app on the same computer, so the user can unlock the extension with Touch ID or the computer password there, and lock both together. Only the account key, sealed to this extension, is passed; nothing goes over the network. |
 | Optional host permission: `<all_urls>` | Asked for only when the user turns on the in-field menu (in the popup or Settings). It shows the fill icon and menu in sign-in fields on the sites the user visits, and offers to save logins after they sign in. Without it, the extension fills only from the toolbar. It reads only form fields, never page content in general. |
 
 **Remote code**: No, I am not using remote code. All JavaScript is in the package; WebAssembly (Argon2, for the
@@ -133,8 +144,7 @@ password key) is packaged too.
 Then tick all three certifications: not sold to third parties; not used or transferred for purposes unrelated to the
 single purpose; not used to determine creditworthiness or for lending.
 
-**Privacy policy URL**: https://vaultspec.me/privacy/. **Add the browser extension section first**: the policy
-doesn't cover the extension yet. A draft is in [store/privacy-policy-extension.md](store/privacy-policy-extension.md).
+**Privacy policy URL**: https://vaultspec.me/privacy/ (covers the extension under “Browser extension”).
 
 ## Distribution
 
@@ -144,7 +154,7 @@ doesn't cover the extension yet. A draft is in [store/privacy-policy-extension.m
 
 ## Before submitting
 
-- [ ] The privacy policy on vaultspec.me covers the extension.
+- [x] The privacy policy on vaultspec.me covers the extension.
 - [ ] `version` in `package.json` is higher than the published one.
 - [ ] `scripts/package.sh` ran on the commit being released.
 - [ ] The Chrome zip is loaded unpacked once and tried against the real service: sign in, fill, save, scan, lock.
@@ -154,7 +164,7 @@ doesn't cover the extension yet. A draft is in [store/privacy-policy-extension.m
 
 | Version | Date | Changes | Status |
 |---|---|---|---|
-| 1.0.0 | 2026-12-03 | First release: AutoFill, save prompts, Scan QR code, popup and side panel | Draft |
+| 1.0.0 | 2026-12-03 | First release: AutoFill (three modes, code step, sign in after filling), save prompts, Scan QR code, popup and side panel, unlock with VaultSpec Pass for Mac | Draft |
 
 ## Review notes
 
@@ -164,5 +174,7 @@ Things reviewers may ask about, with answers:
   in-field menu, and the extension works without it.
 - **`wasm-unsafe-eval` in the CSP**: it allows packaged WebAssembly (Argon2id, for deriving the password key). No
   code is loaded from anywhere.
+- **Native messaging**: optional, requested on the user's click in Settings, and used only to talk to VaultSpec Pass
+  for Mac (host `me.vaultspec.pass`), which the user installs separately. The extension works fully without it.
 - **Website icons**: the popup shows site icons from Google's favicon service for saved logins (the site's domain
   only), as the web app does.
