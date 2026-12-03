@@ -48,39 +48,44 @@ Fill passwords and one-time codes from your end-to-end encrypted VaultSpec Pass 
 **Description** (plain text; the store doesn't render Markdown):
 
 ```
-VaultSpec Pass fills your passwords and two-factor codes on the sites you use, from your end-to-end encrypted VaultSpec Pass vault.
+Your passwords and two-factor codes, right where you sign in.
 
-Fill where you sign in
-Click a sign-in field and pick a login. VaultSpec Pass fills the username, password and one-time code. Logins are matched to the site you're on, so a login for example.com is never offered on a look-alike domain.
+VaultSpec Pass fills logins and one-time codes from your end-to-end encrypted vault. It's the same vault you use in VaultSpec Pass on iPhone, iPad, Mac, Android and the web. Everything is encrypted on your device before it syncs, so we can't see what's inside.
 
-Fill your way
-Choose how AutoFill works: show suggestions when you click a field, fill straight away on click when the site has one login, or fill as the page loads. Optionally fill the one-time code on the next step and sign in after filling.
+★ Fill the way you like
+Pick how much you want it to do:
+• Show suggestions: click a sign-in field and choose a login.
+• Fill on click: if a site has just one login, clicking the field fills it.
+• Fill when the page loads: the form is ready before you reach it.
+It can also fill the code on the next step and press Sign in for you.
 
-Unlock with Touch ID
-Connect VaultSpec Pass for Mac to unlock the extension with Touch ID or your Mac password, and lock both together. You confirm a matching code in both the first time.
+★ Unlock with Touch ID
+Connect VaultSpec Pass for Mac and unlock the extension with Touch ID instead of typing your password. Lock the app and the extension locks too.
 
-Save as you go
-When you sign in or sign up with a password your vault doesn't have, VaultSpec Pass offers to save it, or to update the login whose password changed. Sign-up forms get a strong suggested password.
+★ Two-factor codes without your phone
+When a site shows a QR code to turn on two-factor authentication, click Scan QR code. The code is added to your login, and it's filled in for you the next time you sign in.
 
-Add two-factor codes from the setup page
-When a site shows a QR code to set up two-factor authentication, click Scan QR code. VaultSpec Pass reads it from the page and adds the code to your login, and shows the current code whenever you need it. No phone needed.
+★ Save as you go
+Signed in with a password Pass doesn't know? It offers to save it, or to update the old one. New accounts get a strong password, filled into both fields.
 
-Your vault in the toolbar
-Search everything, see the logins for the current site first, copy usernames, passwords and live codes, edit items, and generate passwords, usernames and PINs. Open it in Chrome's side panel to keep it beside the page.
+★ Only on the right site
+Logins are matched to the site you're on, so your bank login is never offered on a look-alike domain. Pages can't see your vault or the menu.
 
-Private by design
-Everything in your vault is encrypted on your device before it's synced. VaultSpec can't read your passwords, codes or the sites you've saved. The extension has no ads, analytics or tracking. While VaultSpec Pass is unlocked your vault stays in the extension's memory, and it locks itself after 15 minutes without use (you can change this).
+★ Everything in the toolbar
+Search your vault, copy passwords and live codes, edit items and generate passwords, usernames and PINs. Keep it open in Chrome's side panel if you like.
 
-Works with your other devices
-Use the VaultSpec account you already use with VaultSpec Pass on iPhone, iPad, Mac, Android and the web. Sign in with your email code, an authenticator code, or approval in VaultSpec Authenticator on your phone.
+★ Private by design
+• End-to-end encrypted. VaultSpec can't read your passwords, codes or the sites you save.
+• No ads, analytics or tracking.
+• Your unlocked vault stays in the extension's memory, never on disk, and locks itself after 15 minutes of inactivity (you can change this).
+• Out of the box it only works in the tab you open it on. Allow access to all sites in Settings for in-field AutoFill, and turn it off whenever you want.
 
-Access to sites
-Out of the box, VaultSpec Pass fills only the tab you open it on. To get the icon and menu in sign-in fields everywhere, allow access to all sites in Settings. You can turn this off at any time.
+★ Open source
+Free, and open source under GPL-3.0: https://github.com/VaultSpec/pass-extension
 
-Open source
-VaultSpec Pass is open source under the GPL-3.0: https://github.com/VaultSpec/pass-extension
+Sign in with your VaultSpec account, or create one at https://pass.vaultspec.me.
 
-Help: support@vaultspec.in
+Questions? support@vaultspec.in
 ```
 
 **Homepage URL**: https://vaultspec.me/pass/
