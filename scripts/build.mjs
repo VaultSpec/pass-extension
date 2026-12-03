@@ -95,7 +95,7 @@ const csp = [
   "form-action 'none'",
 ].join('; ')
 
-function manifest(browser) {
+async function manifest(browser) {
   const m = {
     manifest_version: 3,
     name: 'VaultSpec Pass',
@@ -108,6 +108,8 @@ function manifest(browser) {
     permissions: ['activeTab', 'storage', 'scripting'],
     host_permissions: [...new Set([`${origin(PASS_API)}/*`, `${origin(CLOUD_API)}/*`])],
     optional_host_permissions: ['<all_urls>'],
+    // Talking to VaultSpec Pass on the computer (Touch ID unlock): asked for when the user connects the app
+    optional_permissions: ['nativeMessaging'],
     web_accessible_resources: [{ resources: ['menu.html', 'prompt.html'], matches: ['<all_urls>'] }],
     content_security_policy: { extension_pages: csp },
     commands: { _execute_action: { suggested_key: { default: 'Alt+Shift+V', mac: 'Alt+Shift+V' }, description: 'Open VaultSpec Pass' } },
@@ -118,6 +120,8 @@ function manifest(browser) {
     m.side_panel = { default_path: 'popup.html?panel=1' }
     m.minimum_chrome_version = '121'
     m.web_accessible_resources[0].use_dynamic_url = true
+    // Development builds keep one extension ID (the desktop app allows it). Store builds get the store's ID.
+    if (process.env.STORE !== '1') m.key = (await readFile(path.join(root, 'scripts/dev-key.pub.b64'), 'utf8')).trim()
   } else if (browser === 'firefox') {
     m.background = { scripts: ['background.js'] }
     m.sidebar_action = { default_panel: 'popup.html?panel=1', default_title: 'VaultSpec Pass', default_icon: 'icons/icon-32.png', open_at_install: false }
@@ -130,12 +134,16 @@ function manifest(browser) {
     m.background = { scripts: ['background.js'], persistent: false }
     delete m.optional_host_permissions
     m.host_permissions.push('<all_urls>')
+    m.permissions.push('nativeMessaging')
+    delete m.optional_permissions
     delete m.commands
   }
   // Test builds only (ALL_SITES=1): access to every site from install, so automated tests needn't click a prompt
   if (process.env.ALL_SITES === '1' && m.optional_host_permissions) {
     m.host_permissions.push('<all_urls>')
     delete m.optional_host_permissions
+    m.permissions.push('nativeMessaging')
+    delete m.optional_permissions
   }
   return m
 }
@@ -147,7 +155,7 @@ for (const browser of browsers) {
   await mkdir(dir, { recursive: true })
   await cp(out, dir, { recursive: true })
   await cp(path.join(root, 'public'), dir, { recursive: true })
-  await writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest(browser), null, 2) + '\n')
+  await writeFile(path.join(dir, 'manifest.json'), JSON.stringify(await manifest(browser), null, 2) + '\n')
   console.log(path.relative(root, dir))
 }
 await rm(out, { recursive: true, force: true })

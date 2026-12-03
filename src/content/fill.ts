@@ -53,3 +53,32 @@ export function fillForm(form: DetectedForm, values: FillValues): number {
   put(['totp'], values.totp)
   return n
 }
+
+const SUBMIT_TEXT = /^(log ?in|sign ?in|continue|next|submit|verify|confirm|go|enter|done)\b/i
+
+/**
+ * Sends a filled form the way the user would: clicking its sign-in button (so the page's own handlers run), or
+ * `requestSubmit()`. Forms built without a <form> element get their nearest sign-in button clicked.
+ */
+export function submitForm(form: DetectedForm): boolean {
+  const last = form.fields.at(-1)?.segments?.at(-1) ?? form.fields.at(-1)?.el
+  if (!last || !last.isConnected) return false
+  const usable = (b: Element): b is HTMLElement => b instanceof HTMLElement && !(b as HTMLButtonElement).disabled &&
+    b.getClientRects().length > 0 && b.getAttribute('aria-disabled') !== 'true'
+  const label = (b: Element) => ((b as HTMLInputElement).value || b.textContent || b.getAttribute('aria-label') || '').trim()
+  if (form.form) {
+    const buttons = [...form.form.querySelectorAll('button, input[type=submit], input[type=image]')]
+    const button = buttons.find((b) => usable(b) && ((b as HTMLButtonElement).type === 'submit' || b instanceof HTMLInputElement))
+      ?? buttons.find((b) => usable(b) && SUBMIT_TEXT.test(label(b)))
+    if (button) { (button as HTMLElement).click(); return true }
+    form.form.requestSubmit()
+    return true
+  }
+  // No <form>: look outward from the last field for a sign-in button
+  let scope: Element | null = last.parentElement
+  for (let depth = 0; scope && depth < 6; depth++, scope = scope.parentElement) {
+    const button = [...scope.querySelectorAll('button, [role=button], input[type=submit]')].find((b) => usable(b) && SUBMIT_TEXT.test(label(b)))
+    if (button) { (button as HTMLElement).click(); return true }
+  }
+  return false
+}

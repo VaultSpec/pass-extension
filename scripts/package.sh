@@ -15,7 +15,7 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 
 npm ci --silent
 npm test --silent
-npm run build --silent
+STORE=1 npm run build --silent
 npx web-ext lint --source-dir dist/firefox >/dev/null
 
 (cd dist/chrome && zip -qrX "../../$OUT/vaultspec-pass-$VERSION-chrome.zip" . -x '.DS_Store')
