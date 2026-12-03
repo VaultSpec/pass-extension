@@ -421,6 +421,7 @@ try {
       await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
       assert.ok((await hostLog()).some((e) => e.method === 'unlock' && e.email === 'code@test.dev'))
       ok('unlocked through the app (Touch ID stand-in), right when the popup opened')
+      await pop.waitForSelector('text=alice@test.dev') // synced: locking now isn't undone by the sync finishing
       await pop.click('button:has-text("Lock")')
       await pop.waitForSelector('text=Unlock with Touch ID')
       await pop.waitForTimeout(1000)

@@ -96,10 +96,11 @@ Questions? support@vaultspec.in
 |---|---|---|
 | Store icon | 128×128 | `public/icons/icon-128.png` |
 | Screenshot 1: filling from the field | 1280×800 | `store/screenshot-1-fill.png` |
-| Screenshot 2: save prompt | 1280×800 | `store/screenshot-2-save.png` |
-| Screenshot 3: scanning a 2FA QR code | 1280×800 | `store/screenshot-3-scan.png` |
-| Screenshot 4: popup list and item | 1280×800 | `store/screenshot-4-popup.png` |
-| Screenshot 5: sign-up suggestion | 1280×800 | `store/screenshot-5-signup.png` |
+| Screenshot 2: AutoFill modes | 1280×800 | `store/screenshot-2-autofill.png` |
+| Screenshot 3: unlock with Touch ID | 1280×800 | `store/screenshot-3-touch-id.png` |
+| Screenshot 4: save prompt | 1280×800 | `store/screenshot-4-save.png` |
+| Screenshot 5: popup list and item | 1280×800 | `store/screenshot-5-popup.png` |
+| Extra (Firefox only; Chrome takes 5): scanning a 2FA QR code, sign-up suggestion | 1280×800 | `store/screenshot-6-scan.png`, `store/screenshot-7-signup.png` |
 | Small promo tile | 440×280 | `store/promo-small-440x280.png` |
 | Marquee promo tile | 1400×560 | `store/promo-marquee-1400x560.png` |
 

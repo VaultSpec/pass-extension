@@ -69,12 +69,15 @@ const tile = (w, h, big) => `
     </div>
   </div>`
 
+// Chrome shows up to 5 screenshots (the first five here); Firefox takes them all
 const shots = [
   ['screenshot-1-fill.png', 1280, 800, pageShot(await img('04-inline-menu'), 'Fill from the field', 'Click a sign-in field to see the logins saved for that site.')],
-  ['screenshot-2-save.png', 1280, 800, pageShot(await img('03-save-prompt'), 'Save as you sign in', 'New and changed passwords are offered for saving, so the vault stays current.')],
-  ['screenshot-3-scan.png', 1280, 800, pageShot(await img('06-scan-result'), 'Scan the 2FA QR code', 'Add a site’s one-time code to your login from its setup page. No phone needed.')],
-  ['screenshot-4-popup.png', 1280, 800, popups('Your vault, <em>a click away</em>', 'Logins for the site you’re on come first. Copy, fill, and see live one-time codes.', await img('07-popup-list'), await img('08-item-detail'))],
-  ['screenshot-5-signup.png', 1280, 800, pageShot(await img('05-suggested-password'), 'Strong passwords on sign-up', 'New-password fields get a strong suggestion, filled into both fields.')],
+  ['screenshot-2-autofill.png', 1280, 800, popups('AutoFill, <em>your way</em>', 'Pick from a menu, fill on click, or have sign-in forms filled as the page loads. Even the code step.', await img('12a-settings'))],
+  ['screenshot-3-touch-id.png', 1280, 800, popups('Unlock with <em>Touch ID</em>', 'Connect VaultSpec Pass for Mac to unlock with Touch ID, and lock both together.', await img('18-desktop-unlock-button'), await img('16-desktop-connected'))],
+  ['screenshot-4-save.png', 1280, 800, pageShot(await img('03-save-prompt'), 'Save as you sign in', 'New and changed passwords are offered for saving, so the vault stays current.')],
+  ['screenshot-5-popup.png', 1280, 800, popups('Your vault, <em>a click away</em>', 'Logins for the site you’re on come first. Copy, fill, and see live one-time codes.', await img('07-popup-list'), await img('08-item-detail'))],
+  ['screenshot-6-scan.png', 1280, 800, pageShot(await img('06-scan-result'), 'Scan the 2FA QR code', 'Add a site’s one-time code to your login from its setup page. No phone needed.')],
+  ['screenshot-7-signup.png', 1280, 800, pageShot(await img('05-suggested-password'), 'Strong passwords on sign-up', 'New-password fields get a strong suggestion, filled into both fields.')],
   ['promo-small-440x280.png', 440, 280, tile(440, 280, false)],
   ['promo-marquee-1400x560.png', 1400, 560, tile(1400, 560, true)],
 ]
