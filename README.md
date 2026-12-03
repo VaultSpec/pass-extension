@@ -116,14 +116,10 @@ then load `dist/chrome` and open http://localhost:4321. The accounts and codes a
 ## Packaging for the stores
 
 ```bash
-npm run build
-(cd dist/chrome && zip -qr ../../vaultspec-pass-chrome.zip .)     # Chrome Web Store
-npx web-ext build --source-dir dist/firefox --artifacts-dir .     # Firefox Add-ons
-git archive --format=zip -o vaultspec-pass-source.zip HEAD && \
-  (cd pass-fe && git archive --format=zip --prefix=pass-fe/ HEAD > ../pass-fe-source.zip)
+scripts/package.sh                 # release/: Chrome zip, Firefox zip, source zip (for Firefox's reviewers)
+node scripts/store-images.mjs      # store/: screenshots and promo tiles, from the end-to-end run
 ```
 
-Firefox reviewers rebuild minified add-ons from source: upload both source zips, with these build steps (Node 22 or
-later): unzip both into one folder, `npm ci`, `npm run build:firefox`. The result is `dist/firefox`.
-
-Safari ships inside the VaultSpec Pass apps ([pass-ios](https://github.com/VaultSpec/pass-ios)).
+The listing text, permission justifications and privacy answers are in [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md), with
+Firefox's differences in [store/FIREFOX.md](store/FIREFOX.md). Safari ships inside the VaultSpec Pass apps
+([pass-ios](https://github.com/VaultSpec/pass-ios)).
