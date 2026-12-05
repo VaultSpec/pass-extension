@@ -21,6 +21,9 @@ import type { Trigger } from '../shared/autofillPolicy'
 import type { FieldRole, FormKind } from '../content/detect'
 import type { FillValues } from '../content/fill'
 import { touch, vault } from './vault'
+import type { DetailRole } from '../content/details'
+import { detailSummary, detailValues, DETAIL_TYPES, suggests } from './details'
+import { assertion, passkeysFor, passkeySummary, refOf, relyingParty } from './passkeys'
 
 export class UserError extends Error {
   constructor(message: string, public code = 'error') { super(message) }
@@ -29,7 +32,15 @@ export class UserError extends Error {
 type Sender = chrome.runtime.MessageSender
 
 interface FrameRef { tabId: number; frameId: number; windowId: number; frameUrl: string; topUrl: string | null }
-interface MenuSession extends FrameRef { token: string; role: FieldRole; kind: FormKind; at: number }
+/** A conditional passkey request the frame has open (the site offers passkeys in its username field). */
+export interface PasskeyRequest { id: string; options: Record<string, unknown> }
+/** The menu of a sign-in field, or (kind "details") of a card, address or ID field. */
+interface MenuSession extends FrameRef {
+  token: string; role: FieldRole | DetailRole; kind: FormKind | 'details'; at: number
+  /** The detail roles on the form. */
+  roles?: DetailRole[]
+  passkey?: PasskeyRequest
+}
 interface PendingSave { tabId: number; frameUrl: string; username: string; password: string; at: number }
 type Prompt =
   | { token: string; kind: 'save'; tabId: number }
@@ -132,19 +143,23 @@ async function fillItem(f: { tabId: number; frameId: number; frameUrl: string },
  * A sign-in field was clicked or focused, or the page loaded with a sign-in form. Depending on the AutoFill mode, the
  * single matching login is filled, the menu opens (returns its token), or nothing happens.
  */
-export async function fieldEvent(msg: { trigger: Trigger; role: FieldRole; kind: FormKind; empty: boolean }, sender: Sender) {
+export async function fieldEvent(msg: { trigger: Trigger; role: FieldRole; kind: FormKind; empty: boolean; passkey?: PasskeyRequest }, sender: Sender) {
   const f = frameOf(sender)
   const [s, settings] = await Promise.all([vault(), getSettings()])
   const unlocked = s.phase.name === 'unlocked'
   const page = siteOf(f.frameUrl)
   if (!page) return null
   const logins = unlocked ? loginsFor(s.items, f.frameUrl, msg.role) : []
+  // The site offers passkeys in this field and Pass has one: always the menu, so the user picks
+  if (unlocked && msg.empty && msg.trigger !== 'load' && conditionalPasskeys(s.items, f.frameUrl, msg.passkey).length) {
+    return { menu: openMenu(sender, msg.role, msg.kind, { passkey: msg.passkey }).token }
+  }
   const decision = decideFill(settings.autofill, {
     trigger: msg.trigger, role: msg.role, kind: msg.kind, empty: msg.empty,
     matches: unlocked ? logins.length : 0, crossOrigin: crossOrigin(f),
     insecure: page.scheme === 'http' && !isLocal(page.host), topFrame: f.frameId === 0,
   })
-  if (decision === 'menu') return { menu: openMenu(sender, msg.role, msg.kind).token }
+  if (decision === 'menu') return { menu: openMenu(sender, msg.role, msg.kind, { passkey: msg.passkey }).token }
   if (decision === 'fill') {
     const filled = await fillItem(f, logins[0], { role: msg.role, visibleOnly: msg.trigger === 'load' })
     return filled ? { filled } : null
@@ -173,12 +188,46 @@ export function forgetTab(tabId: number) { codeSteps.delete(tabId); saves.delete
 
 // ─── Inline menu ──────────────────────────────────────────────────────────────
 
-export function openMenu(sender: Sender, role: FieldRole, kind: FormKind) {
+/** Passkeys for a frame's open conditional request. */
+function conditionalPasskeys(items: Item[], frameUrl: string, request?: PasskeyRequest) {
+  if (!request?.options) return []
+  const rp = relyingParty(frameUrl, request.options.rpId)
+  if (!rp) return []
+  const allow = Array.isArray(request.options.allowCredentials)
+    ? (request.options.allowCredentials as { id?: string }[]).map((d) => String(d.id ?? '')).filter(Boolean) : []
+  return passkeysFor(items, rp.rpId, allow)
+}
+
+const cleanRoles = (roles: unknown): DetailRole[] => Array.isArray(roles) ? roles.filter((r): r is DetailRole => typeof r === 'string').slice(0, 40) : []
+
+export function openMenu(sender: Sender, role: FieldRole | DetailRole, kind: FormKind | 'details', extra: { roles?: unknown; passkey?: PasskeyRequest } = {}) {
   const f = frameOf(sender)
   for (const [k, m] of menus) if (m.tabId === f.tabId && m.frameId === f.frameId || Date.now() - m.at > 10 * 60_000) menus.delete(k)
-  const m: MenuSession = { ...f, token: token(), role, kind, at: Date.now() }
+  const passkey = extra.passkey && typeof extra.passkey.id === 'string' && extra.passkey.options && typeof extra.passkey.options === 'object'
+    ? { id: extra.passkey.id, options: extra.passkey.options } : undefined
+  const roles = kind === 'details' ? [...new Set([role as DetailRole, ...cleanRoles(extra.roles)])] : undefined
+  const m: MenuSession = { ...f, token: token(), role, kind, at: Date.now(), roles, passkey }
   menus.set(m.token, m)
   return { token: m.token }
+}
+
+/** Cards, identities and IDs that fit a details menu's form. */
+function detailsFor(items: Item[], roles: DetailRole[], focused?: DetailRole) {
+  // Items that fill the field the user is in come first (the PAN card in a PAN field), then favourites
+  const fillsFocused = (i: Item) => Number(!!focused && !!detailValues(i.payload, roles)[focused])
+  return items.filter((i) => (DETAIL_TYPES as readonly string[]).includes(i.payload.type) && suggests(i, roles))
+    .sort((a, b) => fillsFocused(b) - fillsFocused(a) || Number(!!b.payload.favorite) - Number(!!a.payload.favorite)
+      || displayTitle(a.payload).localeCompare(displayTitle(b.payload)))
+}
+
+/** A card, address or ID field was clicked or focused: the menu, when there's something to offer. */
+export async function detailFieldEvent(msg: { trigger: Trigger; role: DetailRole; roles?: unknown }, sender: Sender) {
+  const [s, settings] = await Promise.all([vault(), getSettings()])
+  if (s.phase.name !== 'unlocked') return null
+  if (msg.trigger === 'focus' && !settings.autofill.openOnFocus) return null
+  const roles = [...new Set([msg.role, ...cleanRoles(msg.roles)])]
+  if (!detailsFor(s.items, roles).length) return null
+  return { menu: openMenu(sender, msg.role, 'details', { roles }).token }
 }
 
 export async function menuState(t: unknown, sender: Sender) {
@@ -186,6 +235,15 @@ export async function menuState(t: unknown, sender: Sender) {
   const s = await vault()
   const unlocked = s.phase.name === 'unlocked'
   const page = siteOf(m.frameUrl)
+  if (m.kind === 'details') {
+    return {
+      signedIn: s.phase.name !== 'signIn' && s.phase.name !== 'verify' && s.phase.name !== 'approve',
+      unlocked, role: m.role, kind: m.kind, host: displayHost(m.frameUrl), topHost: m.topUrl ? displayHost(m.topUrl) : '',
+      crossOrigin: crossOrigin(m), insecure: page?.scheme === 'http' && !isLocal(page.host),
+      logins: [], passkeys: [], suggestion: null,
+      details: unlocked ? detailsFor(s.items, m.roles ?? [], m.role as DetailRole).map((i) => detailSummary(i, s.vault(i.vaultId)?.name)) : [],
+    }
+  }
   const suggest = m.role === 'new-password' || m.role === 'confirm-password' || (m.kind === 'signup' && m.role !== 'totp')
   return {
     signedIn: s.phase.name !== 'signIn' && s.phase.name !== 'verify' && s.phase.name !== 'approve',
@@ -193,17 +251,35 @@ export async function menuState(t: unknown, sender: Sender) {
     host: displayHost(m.frameUrl), topHost: m.topUrl ? displayHost(m.topUrl) : '',
     crossOrigin: crossOrigin(m),
     insecure: page?.scheme === 'http' && !isLocal(page.host),
-    logins: unlocked ? loginsFor(s.items, m.frameUrl, m.role).map((i) => summary(i, s.vault(i.vaultId)?.name)) : [],
+    logins: unlocked ? loginsFor(s.items, m.frameUrl, m.role as FieldRole).map((i) => summary(i, s.vault(i.vaultId)?.name)) : [],
     suggestion: suggest ? generatePassword(20, { digits: true, symbols: true }) : null,
+    passkeys: unlocked && m.role === 'username' ? conditionalPasskeys(s.items, m.frameUrl, m.passkey).map((f) => passkeySummary(f, s.vault(f.item.vaultId)?.name)) : [],
+    details: [],
   }
 }
 
-export async function menuFill(msg: { token: string; itemId?: string; generated?: string; allowCrossOrigin?: boolean }, sender: Sender) {
+export async function menuFill(msg: { token: string; itemId?: string; generated?: string; passkey?: string; allowCrossOrigin?: boolean }, sender: Sender) {
   const m = menuFor(msg.token, sender)
   if (crossOrigin(m) && !msg.allowCrossOrigin) throw new UserError(`This form is on ${displayHost(m.frameUrl)}, inside another site.`, 'cross_origin')
   const s = await vault()
   let filled: number
-  if (msg.generated) {
+  if (m.kind === 'details') {
+    if (s.phase.name !== 'unlocked') throw new UserError('Unlock VaultSpec Pass first.', 'locked')
+    const item = s.items.find((i) => i.id === msg.itemId)
+    if (!item || !suggests(item, m.roles ?? [])) throw new UserError('That item can’t fill this form.')
+    menus.delete(m.token)
+    touch()
+    filled = await sendToFrame<number>(m.tabId, m.frameId, { type: 'fillDetails', values: detailValues(item.payload, m.roles ?? []), origin: siteOf(m.frameUrl)!.origin })
+  } else if (msg.passkey) {
+    if (s.phase.name !== 'unlocked') throw new UserError('Unlock VaultSpec Pass first.', 'locked')
+    const rp = m.passkey ? relyingParty(m.frameUrl, m.passkey.options.rpId) : null
+    const found = rp ? conditionalPasskeys(s.items, m.frameUrl, m.passkey).find((f) => refOf(f) === msg.passkey) : undefined
+    if (!rp || !found || !m.passkey) throw new UserError('The site isn’t asking for a passkey any more. Reload the page and try again.')
+    menus.delete(m.token)
+    const credential = await assertion(found, rp, m.passkey.options)
+    const ok = await sendToFrame<boolean>(m.tabId, m.frameId, { type: 'passkey.answer', requestId: m.passkey.id, credential, origin: rp.origin })
+    filled = ok ? 1 : 0
+  } else if (msg.generated) {
     if (s.phase.name === 'unlocked') void s.rememberGenerated(msg.generated)
     touch()
     menus.delete(m.token)
@@ -216,7 +292,7 @@ export async function menuFill(msg: { token: string; itemId?: string; generated?
     // The item must be for this frame's site; the menu only lists those
     if (!bestMatch(item.payload.urls, m.frameUrl)) throw new UserError('That login is for a different site.')
     menus.delete(m.token)
-    filled = await fillItem(m, item, { role: m.role })
+    filled = await fillItem(m, item, { role: m.role as FieldRole })
   }
   await closeMenu(m)
   if (!filled) throw new UserError('The page changed before the login could be filled.')

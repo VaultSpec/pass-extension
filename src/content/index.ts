@@ -7,12 +7,16 @@
  *  - frames the inline menu (an extension page the site can't read) under the field when the icon or field is clicked;
  *  - fills values the background sends, after checking this frame is still on the origin they were picked for;
  *  - reports sent forms so the background can offer to save the login;
- *  - shows save/scan prompts (another extension page) and lets the user draw a box around a QR code.
+ *  - shows save/scan prompts (another extension page) and lets the user draw a box around a QR code;
+ *  - offers cards, identities and IDs (Aadhaar, PAN) in card, address and KYC fields;
+ *  - passes passkey requests from the page-world script (webauthn.ts) to the background, and its answers back.
  */
 import { detectForms, formOf } from './detect'
 import type { DetectedForm, DetectedField } from './detect'
 import { fillForm, submitForm } from './fill'
 import type { FillValues } from './fill'
+import { detailFields, detailRole, fillDetails } from './details'
+import type { DetailElement, DetailRole, DetailValues } from './details'
 import { ext } from '../shared/ext'
 import type { AutofillSettings } from '../shared/settings'
 import type { Trigger } from '../shared/autofillPolicy'
@@ -31,6 +35,9 @@ function start() {
   let offerToSave = true
   let autofill: AutofillSettings | null = null
   let active: { field: DetectedField; form: DetectedForm } | null = null
+  /** A card, address or ID field with focus (never at the same time as `active`). */
+  let detail: { el: DetailElement; role: DetailRole } | null = null
+  const anchor = () => active?.field.el ?? detail?.el ?? null
 
   const send = async <T,>(message: Record<string, unknown>): Promise<T | null> => {
     try {
@@ -101,8 +108,9 @@ function start() {
 
   let menuOpen = false
   const place = () => {
-    if (!active) return
-    const r = active.field.el.getBoundingClientRect()
+    const el = anchor()
+    if (!el) return
+    const r = el.getBoundingClientRect()
     if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) { icon.style.display = 'none'; return }
     if (inlineMenu) {
       icon.style.display = 'block'
@@ -140,10 +148,12 @@ function start() {
   }
   /** The icon or Alt+↓: always the menu. */
   const openMenu = async () => {
-    if (!active) return
-    const reply = await send<{ token: string }>({ type: 'cs.menu', role: active.field.role, kind: active.form.kind })
+    const reply = active
+      ? await send<{ token: string }>({ type: 'cs.menu', role: active.field.role, kind: active.form.kind, passkey: passkeyRequest() })
+      : detail ? await send<{ token: string }>({ type: 'cs.menu', role: detail.role, kind: 'details', roles: detailRoles(detail.el) }) : null
     if (reply) showMenu(reply.token)
   }
+  const detailRoles = (el: Element) => [...new Set(detailFields(el).map((f) => f.role))]
   /** A click, focus or page load on a field: the background fills, opens the menu, or does nothing (AutoFill mode). */
   let asking = false
   const fieldEvent = async (trigger: Trigger, target: { field: DetectedField; form: DetectedForm }) => {
@@ -151,9 +161,18 @@ function start() {
     asking = true
     try {
       const reply = await send<{ menu?: string; filled?: number } | null>({
-        type: 'cs.field', trigger, role: target.field.role, kind: target.form.kind, empty: !target.field.el.value,
+        type: 'cs.field', trigger, role: target.field.role, kind: target.form.kind, empty: !target.field.el.value, passkey: passkeyRequest(),
       })
       if (reply?.menu && !menuOpen && document.activeElement === target.field.el) showMenu(reply.menu)
+    } finally { asking = false }
+  }
+  /** A card, address or ID field was clicked or focused: the menu opens if VaultSpec Pass has something for it. */
+  const detailEvent = async (trigger: Trigger, target: { el: DetailElement; role: DetailRole }) => {
+    if (asking || menuOpen) return
+    asking = true
+    try {
+      const reply = await send<{ menu?: string } | null>({ type: 'cs.detailField', trigger, role: target.role, roles: detailRoles(target.el) })
+      if (reply?.menu && !menuOpen && document.activeElement === target.el) showMenu(reply.menu)
     } finally { asking = false }
   }
 
@@ -165,29 +184,40 @@ function start() {
 
   document.addEventListener('focusin', (e) => {
     const found = fieldFor(e.target)
-    if (!found) { if (!menuOpen) hideIcon(); return }
-    active = { field: found.field, form: found.form }
+    const role = found ? null : detailRole(e.target as Element)
+    if (!found && !role) { if (!menuOpen) hideIcon(); return }
+    if (menuOpen) closeMenu()
+    active = found ? { field: found.field, form: found.form } : null
+    detail = role ? { el: e.target as DetailElement, role } : null
     if (!inlineMenu) return
     mount()
     place()
     const now = Date.now()
-    if (autofill?.openOnFocus && now - keyAt < 800 && now - pointerAt > 800) void fieldEvent('focus', active)
+    if (!(autofill?.openOnFocus && now - keyAt < 800 && now - pointerAt > 800)) return
+    if (active) void fieldEvent('focus', active)
+    else if (detail && !detail.el.value) void detailEvent('focus', detail)
   }, true)
 
   document.addEventListener('focusout', (e) => {
     // Keep the icon while focus moves to the menu (our frame) or the icon itself
     if (menuOpen || e.relatedTarget === host) return
-    setTimeout(() => { if (!menuOpen && document.activeElement !== active?.field.el && document.activeElement !== host) hideIcon() }, 150)
+    setTimeout(() => { if (!menuOpen && document.activeElement !== anchor() && document.activeElement !== host) hideIcon() }, 150)
   }, true)
 
   // Clicking an empty sign-in field fills it or opens the menu, depending on the AutoFill mode
   document.addEventListener('click', (e) => {
     if (!inlineMenu || !e.isTrusted) return
     const found = fieldFor(e.target)
+    const role = found ? null : detailRole(e.target as Element)
     if (found && !menuOpen && !found.field.el.value) {
       active = { field: found.field, form: found.form }
+      detail = null
       void fieldEvent('click', active)
-    } else if (!found && menuOpen && e.target !== host) closeMenu()
+    } else if (role && !menuOpen && !(e.target as DetailElement).value) {
+      active = null
+      detail = { el: e.target as DetailElement, role }
+      void detailEvent('click', detail)
+    } else if (!found && !role && menuOpen && e.target !== host) closeMenu()
   }, true)
 
   // ─── Page load and later steps: fill on page load, and the one-time-code step ───
@@ -223,8 +253,8 @@ function start() {
   })
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && menuOpen) { closeMenu(); active?.field.el.focus() }
-    if (e.key === 'ArrowDown' && e.altKey && active && document.activeElement === active.field.el && inlineMenu && !menuOpen) void openMenu()
+    if (e.key === 'Escape' && menuOpen) { closeMenu(); anchor()?.focus() }
+    if (e.key === 'ArrowDown' && e.altKey && anchor() && document.activeElement === anchor() && inlineMenu && !menuOpen) void openMenu()
   }, true)
 
   // ─── Filling ───
@@ -349,7 +379,25 @@ function start() {
         reply(n)
         return false
       }
-      case 'menu.close': closeMenu(); active?.field.el.focus({ preventScroll: true }); reply(true); return false
+      case 'fillDetails': {
+        if (msg.origin !== location.origin) { reply(0); return false }
+        const el = detail && document.contains(detail.el) ? detail.el : null
+        const n = fillDetails(detailFields(el), msg.values as DetailValues)
+        closeMenu()
+        reply(n)
+        return false
+      }
+      case 'passkey.answer': {
+        // A passkey picked in the menu, for the site's conditional request (the one this frame still has open)
+        const id = String(msg.requestId)
+        if (msg.origin !== location.origin || !conditional.has(id)) { reply(false); return false }
+        conditional.delete(id)
+        toPage({ type: 'reply', id, result: 'credential', credential: msg.credential })
+        closeMenu()
+        reply(true)
+        return false
+      }
+      case 'menu.close': closeMenu(); anchor()?.focus({ preventScroll: true }); reply(true); return false
       case 'menu.resize': menu.style.height = `${Number(msg.height)}px`; place(); reply(true); return false
       case 'prompt.show': if (isTop) showPrompt(String(msg.token)); reply(isTop); return false
       case 'prompt.close': closePrompt(); reply(true); return false
@@ -358,6 +406,37 @@ function start() {
     }
     return false
   })
+
+  // ─── Passkeys: requests from the page-world script ───
+
+  const TAG = '__vaultspecPasskey'
+  /** The site's open conditional sign-in requests (passkeys offered in the username field), newest last. */
+  const conditional = new Map<string, Record<string, unknown>>()
+  const passkeyRequest = () => {
+    const last = [...conditional].at(-1)
+    return last ? { id: last[0], options: last[1] } : undefined
+  }
+  const toPage = (msg: Record<string, unknown>) => window.postMessage({ [TAG]: msg.type, ...msg }, '*')
+  addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || typeof e.data !== 'object' || !(TAG in e.data)) return
+    const d = e.data as Record<string, unknown>
+    const id = String(d.id ?? '')
+    switch (d[TAG]) {
+      case 'hello': toPage({ type: 'ready' }); break
+      case 'request':
+        void send<Record<string, unknown>>({ type: 'cs.passkey', id, kind: d.kind, options: d.options })
+          .then((r) => toPage({ type: 'reply', id, ...(r ?? { result: 'fallback' }) }))
+        break
+      case 'conditional':
+        if (d.options && typeof d.options === 'object') conditional.set(id, d.options as Record<string, unknown>)
+        break
+      case 'cancel':
+        if (conditional.delete(id)) break
+        void send({ type: 'cs.passkeyCancel', id })
+        break
+    }
+  })
+  toPage({ type: 'ready' })
 
   void send<{ inlineMenu: boolean; offerToSave: boolean; autofill: AutofillSettings }>({ type: 'cs.settings' }).then((s) => {
     if (!s) return

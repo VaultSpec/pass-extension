@@ -40,7 +40,7 @@ export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | n
           <div className="group">
             <div className="set-row">
               <div className="set-text"><span className="set-title">Show in sign-in fields</span>
-                <span className="set-desc">{ctx.allSites ? 'The VaultSpec icon and your logins appear in sign-in, sign-up and code fields.' : 'Needs access to all sites. Without it, fill from this window.'}</span></div>
+                <span className="set-desc">{ctx.allSites ? 'The VaultSpec icon and your logins appear in sign-in, sign-up and code fields, and your cards, identities, Aadhaar and PAN in checkout and address forms.' : 'Needs access to all sites. Without it, fill from this window.'}</span></div>
               <Toggle checked={s.inlineMenu && ctx.allSites} onChange={inline} label="Show in sign-in fields" />
             </div>
           </div>
@@ -83,6 +83,13 @@ export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | n
                 <span className="set-desc">After you sign in or sign up with a password VaultSpec Pass doesn’t have.</span></div>
               <Toggle checked={s.offerToSave} onChange={(v) => void set({ offerToSave: v })} label="Offer to save logins" />
             </div>
+            {ctx.allSites ? (
+              <div className="set-row">
+                <div className="set-text"><span className="set-title">Passkeys</span>
+                  <span className="set-desc">Save passkeys in VaultSpec Pass and sign in with them on websites. They work on your phone and computer too.</span></div>
+                <Toggle checked={s.passkeys} onChange={(v) => void set({ passkeys: v })} label="Passkeys" />
+              </div>
+            ) : null}
             {s.neverSave.length ? (
               <div className="set-row">
                 <div className="set-text"><span className="set-title">Never save on</span><span className="set-desc">{s.neverSave.join(', ')}</span></div>

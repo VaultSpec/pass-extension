@@ -1,13 +1,14 @@
 /**
  * Prompts framed at the top of a page: "Save this login?" / "Update the password?" after a sign-in, and the result
- * of a QR scan ("Add this one-time code to…").
+ * of a QR scan ("Add this one-time code to…"), and a site asking for a passkey ("Save a passkey?", "Sign in with…").
  */
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Check, Crop, KeyRound, Lock, X } from 'lucide-react'
+import { Check, Crop, Fingerprint, KeyRound, Lock, Smartphone, X } from 'lucide-react'
 import '../../../pass-fe/web/src/styles.css'
 import '../ext.css'
-import { Logo, Spinner } from '../../../pass-fe/web/src/ui/kit'
+import { ItemIcon, Logo, Spinner } from '../../../pass-fe/web/src/ui/kit'
+import type { Payload } from '../../../pass-fe/web/src/lib/items'
 import type { OtpAccount } from '../../shared/otpauth'
 import { fromSetupKey } from '../../shared/otpauth'
 import { applyTheme, ask, watchVault } from '../theme'
@@ -19,6 +20,9 @@ type State =
       pending: { host: string; username: string; action: 'save' | 'update'; itemTitle: string } | null }
   | { kind: 'scan'; unlocked: boolean; host: string; vaults: { id: string; name: string }[]; logins: LoginChoice[]
       result: { ok: true; value: OtpAccount } | { ok: false; error: string } }
+  | { kind: 'passkey'; mode: 'create' | 'get'; unlocked: boolean; rpId: string; rpName: string; userName: string
+      vaults: { id: string; name: string }[]; selectedVault: string | null
+      passkeys: { ref: string; title: string; userName: string; vault: string; icon: Payload }[] }
 
 const token = location.hash.slice(1)
 
@@ -53,11 +57,13 @@ function Prompt() {
         <span className="name grow">VaultSpec Pass</span>
         <button className="icon-btn" aria-label="Close" onClick={() => {
           if (state?.kind === 'save' && !done) void ask({ type: 'prompt.save', token, action: 'dismiss' }).catch(() => {})
+          if (state?.kind === 'passkey' && !done) void ask({ type: 'prompt.passkey', token, action: 'cancel' }).catch(() => {})
           close()
         }}><X size={15} /></button>
       </div>
       {done ? <div className="frame-body"><div className="row" style={{ gap: 8 }}><Check size={16} style={{ color: 'var(--success)' }} />{done}</div></div>
         : !state ? <div className="frame-note">{error ?? <Spinner />}</div>
+        : state.kind === 'passkey' ? <PasskeyPrompt state={state} onDone={setDone} />
         : !state.unlocked ? <Locked what={state.kind === 'save' ? 'save this login' : 'add this code'} />
         : state.kind === 'save' ? <SaveLogin state={state} onDone={setDone} />
         : <AddScanned state={state} onDone={setDone} onChanged={load} />}
@@ -72,6 +78,78 @@ function Locked({ what }: { what: string }) {
       <div className="row" style={{ gap: 10 }}><Lock size={16} className="muted" /><span>Unlock VaultSpec Pass to {what}.</span></div>
       <button className="btn btn-primary btn-sm" onClick={() => void ask({ type: 'prompt.unlock' }).catch((e: Error) => setError(e.message))}>Unlock</button>
       {error ? <p className="small muted">{error}</p> : null}
+    </div>
+  )
+}
+
+/** A site asked for a passkey: save a new one, or sign in with one. "Use another device" hands it to the browser. */
+function PasskeyPrompt({ state, onDone }: { state: Extract<State, { kind: 'passkey' }>; onDone: (m: string) => void }) {
+  const [vaultId, setVaultId] = useState(state.vaults.find((v) => v.id === state.selectedVault)?.id ?? state.vaults[0]?.id ?? '')
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const create = state.mode === 'create'
+  const act = async (action: 'use' | 'save' | 'other', ref?: string) => {
+    setWorking(true); setError(null)
+    try {
+      const r = await ask<{ title?: string; vault?: string } | null>({ type: 'prompt.passkey', token, action, ref, vaultId })
+      if (action === 'save' && r) onDone(`Passkey saved in ${r.vault}`)
+      else if (action === 'use' && r) onDone(`Signed in with ${r.title}`)
+    } catch (e) { setError((e as Error).message); setWorking(false) }
+  }
+  const other = (
+    <button className="btn btn-ghost" disabled={working} onClick={() => void act('other')}><Smartphone size={14} />Use another device</button>
+  )
+  return (
+    <div className="frame-body">
+      <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
+        <span className="disc" style={{ width: 30, height: 30, flex: 'none', color: 'var(--accent-text)' }}><Fingerprint size={16} /></span>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 650, fontSize: 14.5 }}>{create ? `Save a passkey for ${state.rpName}?` : `Sign in to ${state.rpName} with a passkey`}</div>
+          <div className="muted small truncate">{create ? state.userName || state.rpId : state.rpId}</div>
+        </div>
+      </div>
+      {!state.unlocked ? (
+        <>
+          <div className="row" style={{ gap: 8 }}><Lock size={15} className="muted" /><span className="small">Unlock VaultSpec Pass to {create ? 'save it' : 'see your passkeys'}.</span></div>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary" onClick={() => void ask({ type: 'prompt.unlock' }).catch((e: Error) => setError(e.message))}>Unlock</button>
+            {other}
+          </div>
+        </>
+      ) : create ? (
+        <>
+          {state.vaults.length > 1 ? (
+            <select className="select" value={vaultId} onChange={(e) => setVaultId(e.target.value)} aria-label="Vault">
+              {state.vaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+            </select>
+          ) : null}
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <button className="btn btn-primary" disabled={working || !state.vaults.length} onClick={() => void act('save')}>Save Passkey</button>
+            {other}
+          </div>
+        </>
+      ) : state.passkeys.length ? (
+        <>
+          <div className="group">
+            {state.passkeys.map((k) => (
+              <button key={k.ref} type="button" className="pick" disabled={working} onClick={() => void act('use', k.ref)}>
+                <ItemIcon payload={k.icon} size={26} />
+                <span className="grow" style={{ minWidth: 0 }}>
+                  <span className="truncate" style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>{k.userName || k.title}</span>
+                  <span className="muted truncate" style={{ display: 'block', fontSize: 12 }}>{k.title}{k.vault ? ` · ${k.vault}` : ''}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="row" style={{ gap: 6 }}>{other}</div>
+        </>
+      ) : (
+        <>
+          <div className="small muted">No passkey for {state.rpId} is saved in VaultSpec Pass.</div>
+          <div className="row" style={{ gap: 6 }}>{other}</div>
+        </>
+      )}
+      {error ? <p className="error-text">{error}</p> : null}
     </div>
   )
 }

@@ -4,7 +4,7 @@
  */
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AlertTriangle, KeyRound, Lock, ScanLine, Sparkles, X } from 'lucide-react'
+import { AlertTriangle, Fingerprint, KeyRound, Lock, ScanLine, Sparkles, X } from 'lucide-react'
 import '../../../pass-fe/web/src/styles.css'
 import '../ext.css'
 import { ItemIcon, Logo, Spinner } from '../../../pass-fe/web/src/ui/kit'
@@ -15,6 +15,10 @@ interface State {
   signedIn: boolean; unlocked: boolean; role: string; kind: string; host: string; topHost: string
   crossOrigin: boolean; insecure: boolean; suggestion: string | null
   logins: { id: string; title: string; username: string; hasPassword: boolean; hasTotp: boolean; vault: string; icon: Payload }[]
+  /** Passkeys for the site's sign-in request in this field. */
+  passkeys: { ref: string; title: string; userName: string; vault: string; icon: Payload }[]
+  /** Cards, identities and IDs, in a card, address or ID field. */
+  details: { id: string; title: string; subtitle: string; vault: string; icon: Payload }[]
 }
 
 const token = location.hash.slice(1)
@@ -44,15 +48,19 @@ function Menu() {
   }, [state, error])
 
   const close = () => void ask({ type: 'menu.close', token }).catch(() => {})
-  const fill = async (body: { itemId?: string; generated?: string }) => {
+  const fill = async (body: { itemId?: string; generated?: string; passkey?: string }) => {
     setBusy(true); setError(null)
     try { await ask({ type: 'menu.fill', token, allowCrossOrigin: allowCross, ...body }) }
     catch (e) { setError((e as Error).message); setBusy(false) }
   }
 
   const rows: { key: string; run: () => void }[] = []
+  for (const k of state?.passkeys ?? []) rows.push({ key: k.ref, run: () => void fill({ passkey: k.ref }) })
   if (state?.suggestion) rows.push({ key: 'gen', run: () => void fill({ generated: state.suggestion! }) })
   for (const l of state?.logins ?? []) rows.push({ key: l.id, run: () => void fill({ itemId: l.id }) })
+  for (const d of state?.details ?? []) rows.push({ key: d.id, run: () => void fill({ itemId: d.id }) })
+  const details = state?.kind === 'details'
+  const passkeyCount = state?.passkeys.length ?? 0
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -67,6 +75,7 @@ function Menu() {
 
   const blockedByOrigin = !!state?.crossOrigin && !allowCross
   const what = state?.role === 'totp' ? 'one-time code' : 'login'
+  const list = state?.passkeys.length || state?.suggestion || state?.logins.length || state?.details.length
 
   return (
     <div ref={ref} className="frame" role="dialog" aria-label="VaultSpec Pass">
@@ -92,17 +101,28 @@ function Menu() {
 
       {state && !state.unlocked ? (
         <div className="frame-body">
-          <div className="row" style={{ gap: 10 }}><Lock size={16} className="muted" /><span>{state.signedIn ? 'VaultSpec Pass is locked.' : 'Sign in to VaultSpec Pass to fill logins.'}</span></div>
+          <div className="row" style={{ gap: 10 }}><Lock size={16} className="muted" /><span>{state.signedIn ? 'VaultSpec Pass is locked.' : `Sign in to VaultSpec Pass to fill ${details ? 'cards and details' : 'logins'}.`}</span></div>
           <button className="btn btn-primary btn-sm" onClick={() => void ask({ type: 'menu.unlock' }).catch((e: Error) => setError(e.message))}>
             {state.signedIn ? 'Unlock' : 'Sign In'}
           </button>
         </div>
       ) : null}
 
-      {state && !blockedByOrigin && (state.suggestion || state.logins.length) ? (
+      {state && !blockedByOrigin && list ? (
         <div className="frame-list" role="listbox">
+          {state.unlocked && state.passkeys.map((k, i) => (
+            <button key={k.ref} className="frame-row" role="option" aria-selected={selected === i} onMouseEnter={() => setSelected(i)} disabled={busy}
+              onClick={() => void fill({ passkey: k.ref })}>
+              <ItemIcon payload={k.icon} size={28} />
+              <span className="grow" style={{ minWidth: 0 }}>
+                <span className="t truncate" style={{ display: 'block' }}>{k.userName || k.title}</span>
+                <span className="s truncate" style={{ display: 'block' }}>Sign in with passkey · {k.title}</span>
+              </span>
+              <Fingerprint size={14} className="faint" aria-label="Passkey" />
+            </button>
+          ))}
           {state.suggestion ? (
-            <button className="frame-row" role="option" aria-selected={selected === 0} onMouseEnter={() => setSelected(0)} disabled={busy}
+            <button className="frame-row" role="option" aria-selected={selected === passkeyCount} onMouseEnter={() => setSelected(passkeyCount)} disabled={busy}
               onClick={() => void fill({ generated: state.suggestion! })}>
               <span className="disc" style={{ width: 28, height: 28, color: 'var(--accent-text)' }}><Sparkles size={14} /></span>
               <span className="grow" style={{ minWidth: 0 }}>
@@ -112,7 +132,7 @@ function Menu() {
             </button>
           ) : null}
           {state.unlocked && state.logins.map((l, i) => {
-            const index = i + (state.suggestion ? 1 : 0)
+            const index = i + passkeyCount + (state.suggestion ? 1 : 0)
             return (
               <button key={l.id} className="frame-row" role="option" aria-selected={selected === index} onMouseEnter={() => setSelected(index)} disabled={busy}
                 onClick={() => void fill({ itemId: l.id })}>
@@ -127,17 +147,29 @@ function Menu() {
               </button>
             )
           })}
+          {state.unlocked && state.details.map((d, i) => (
+            <button key={d.id} className="frame-row" role="option" aria-selected={selected === i} onMouseEnter={() => setSelected(i)} disabled={busy}
+              onClick={() => void fill({ itemId: d.id })}>
+              <ItemIcon payload={d.icon} size={28} />
+              <span className="grow" style={{ minWidth: 0 }}>
+                <span className="t truncate" style={{ display: 'block' }}>{d.title}</span>
+                <span className="s truncate" style={{ display: 'block' }}>{d.subtitle || d.vault}</span>
+              </span>
+            </button>
+          ))}
         </div>
       ) : null}
 
-      {state?.unlocked && !blockedByOrigin && !state.logins.length && !state.suggestion ? (
-        <div className="frame-note">No {what}s saved for {state.host}.</div>
+      {state?.unlocked && !blockedByOrigin && !list ? (
+        <div className="frame-note">{details ? 'No cards or details that fit this form.' : `No ${what}s saved for ${state.host}.`}</div>
       ) : null}
       {error ? <div className="frame-note" style={{ color: 'var(--danger)' }} role="alert">{error}</div> : null}
 
-      <div className="frame-foot">
-        <button onClick={() => void ask({ type: 'menu.scan', token }).catch((e: Error) => setError(e.message))}><ScanLine size={14} />Scan QR code</button>
-      </div>
+      {details ? null : (
+        <div className="frame-foot">
+          <button onClick={() => void ask({ type: 'menu.scan', token }).catch((e: Error) => setError(e.message))}><ScanLine size={14} />Scan QR code</button>
+        </div>
+      )}
     </div>
   )
 }

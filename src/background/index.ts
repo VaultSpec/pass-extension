@@ -8,6 +8,7 @@ import { getSettings, setSettings } from '../shared/settings'
 import type { SettingsPatch } from '../shared/settings'
 import * as A from './autofill'
 import * as D from './desktop'
+import * as P from './passkeys'
 import { call, onVaultChange, snapshot, vault } from './vault'
 
 type Sender = chrome.runtime.MessageSender
@@ -52,7 +53,10 @@ function syncContentScripts() {
 async function registerContentScripts() {
   const scripting = ext.scripting as typeof chrome.scripting | undefined
   if (!scripting?.registerContentScripts) return
-  const want = (await getSettings()).inlineMenu && await hasAllSites()
+  const settings = await getSettings()
+  const allSites = await hasAllSites()
+  await registerPasskeys(scripting, settings.passkeys && allSites)
+  const want = settings.inlineMenu && allSites
   let have = false
   try { have = (await scripting.getRegisteredContentScripts({ ids: ['autofill'] })).length > 0 } catch { /* none */ }
   if (want && !have) {
@@ -70,6 +74,23 @@ async function registerContentScripts() {
   }
 }
 
+/**
+ * Passkeys: a script in the page's own world, before the page's scripts, answers navigator.credentials for Pass
+ * (content/webauthn.ts). It holds nothing; the content script relays its requests here.
+ */
+async function registerPasskeys(scripting: typeof chrome.scripting, want: boolean) {
+  let have = false
+  try { have = (await scripting.getRegisteredContentScripts({ ids: ['passkeys'] })).length > 0 } catch { /* none */ }
+  if (want && !have) {
+    await scripting.registerContentScripts([{
+      id: 'passkeys', js: ['webauthn.js'], matches: ['https://*/*', 'http://localhost/*'], allFrames: true, runAt: 'document_start',
+      world: 'MAIN', persistAcrossSessions: true,
+    } as chrome.scripting.RegisteredContentScript]).catch((e) => console.warn('VaultSpec Pass: passkeys not available in this browser', e))
+  } else if (!want && have) {
+    await scripting.unregisterContentScripts({ ids: ['passkeys'] }).catch(() => {})
+  }
+}
+
 /** Unlock from the menu or a prompt in the page: through the desktop app when connected, else the toolbar popup. */
 async function unlockFromPage() {
   const st = await D.status()
@@ -81,8 +102,11 @@ async function handle(msg: Msg, sender: Sender): Promise<unknown> {
   // ─── Content scripts ───
   if (fromContent(sender)) {
     switch (msg.type) {
-      case 'cs.menu': return A.openMenu(sender, msg.role as never, msg.kind as never)
+      case 'cs.menu': return A.openMenu(sender, msg.role as never, msg.kind as never, { roles: msg.roles, passkey: msg.passkey as never })
       case 'cs.field': return A.fieldEvent(msg as never, sender)
+      case 'cs.detailField': return A.detailFieldEvent(msg as never, sender)
+      case 'cs.passkey': return P.request(msg as never, sender)
+      case 'cs.passkeyCancel': return P.cancel(msg.id, sender)
       case 'cs.codeField': return A.codeField(sender)
       case 'cs.submitted': return A.submitted(msg as never, sender)
       case 'cs.ready': return A.pageReady(sender)
@@ -108,12 +132,13 @@ async function handle(msg: Msg, sender: Sender): Promise<unknown> {
   // ─── Save and scan prompts (prompt.html, framed into the page) ───
   if (fromPage(sender, 'prompt.html')) {
     switch (msg.type) {
-      case 'prompt.state': return A.promptState(msg.token, sender)
+      case 'prompt.state': return P.isPasskeyPrompt(msg.token) ? P.promptState(msg.token, sender) : A.promptState(msg.token, sender)
+      case 'prompt.passkey': return P.promptAction(msg as never, sender)
       case 'prompt.save': return A.promptSave(msg as never, sender)
       case 'prompt.addTotp': return A.promptAddTotp(msg as never, sender)
       case 'prompt.setKey': return A.setScanResult(msg.token, String(msg.uri ?? ''), sender)
-      case 'prompt.close': return A.closePrompt(msg.token, sender)
-      case 'prompt.resize': return A.promptResize(msg.token, Number(msg.height), sender)
+      case 'prompt.close': return P.isPasskeyPrompt(msg.token) ? P.closePrompt(msg.token, sender) : A.closePrompt(msg.token, sender)
+      case 'prompt.resize': return P.isPasskeyPrompt(msg.token) ? P.promptResize(msg.token, Number(msg.height), sender) : A.promptResize(msg.token, Number(msg.height), sender)
       case 'prompt.reselect': return A.reselect(msg.token, sender)
       case 'prompt.unlock': return unlockFromPage()
     }
@@ -188,4 +213,4 @@ ext.permissions.onRemoved?.addListener(() => { void syncContentScripts() })
 // Start reading saved state now, so the first popup opens quickly
 void vault()
 void syncContentScripts()
-ext.tabs.onRemoved.addListener((tabId) => A.forgetTab(tabId))
+ext.tabs.onRemoved.addListener((tabId) => { A.forgetTab(tabId); P.forgetTab(tabId) })

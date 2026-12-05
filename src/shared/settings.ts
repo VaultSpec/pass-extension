@@ -14,6 +14,8 @@ export interface Settings {
   autofill: AutofillSettings
   /** Lock the extension when the desktop app locks (when connected). */
   lockWithApp: boolean
+  /** Offer to save and use passkeys on websites (needs access to all sites). */
+  passkeys: boolean
 }
 
 /**
@@ -35,7 +37,7 @@ export interface AutofillSettings {
 }
 
 export const DEFAULTS: Settings = {
-  autoLock: 15, inlineMenu: true, offerToSave: true, neverSave: [], theme: 'system', lockWithApp: true,
+  autoLock: 15, inlineMenu: true, offerToSave: true, neverSave: [], theme: 'system', lockWithApp: true, passkeys: true,
   autofill: { mode: 'suggest', openOnFocus: true, fillCodeStep: true, submitAfterFill: false },
 }
 const KEY = 'settings'

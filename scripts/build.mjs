@@ -72,7 +72,7 @@ await build({
   },
 })
 
-for (const [name, entry] of [['background', 'src/background/index.ts'], ['content', 'src/content/index.ts']]) {
+for (const [name, entry] of [['background', 'src/background/index.ts'], ['content', 'src/content/index.ts'], ['webauthn', 'src/content/webauthn.ts']]) {
   await build({
     ...common,
     plugins: [directKdf],

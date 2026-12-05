@@ -204,6 +204,57 @@ const PAGES = {
   '/code.html': () => page('Two-factor code · Test Site', `<h1>Enter the code from your authenticator</h1>
 <form method="post" action="/welcome.html"><label>Code <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="6"></label><button>Verify</button></form>`),
   '/welcome.html': () => page('Welcome · Test Site', `<h1>Welcome!</h1><p>You’re signed in (not really: this is a test page).</p>`),
+  '/checkout.html': () => page('Checkout · Test Site', `<h1>Checkout</h1>
+<form id="pay"><label>Name on card <input name="ccname" autocomplete="cc-name"></label><label>Card number <input name="cardnumber" autocomplete="cc-number" inputmode="numeric"></label>
+<label>Expiry <input name="exp" placeholder="MM / YY" autocomplete="cc-exp"></label><label>CVV <input name="cvc" autocomplete="cc-csc" maxlength="4"></label></form>
+<h2>Delivery address</h2>
+<form id="ship"><label>Full name <input name="fullname"></label><label>Email <input type="email" name="email"></label><label>Phone <input type="tel" name="mobile"></label>
+<label>Address line 1 <input name="address1"></label><label>Pincode <input name="pincode"></label></form>`),
+  '/kyc.html': () => page('KYC · Test Site', `<h1>Complete your KYC</h1>
+<form id="kyc"><label>Name as on PAN <input name="pan_name"></label><label>PAN <input name="pan" maxlength="10"></label>
+<label>Aadhaar number <input name="aadhaar_no" maxlength="12"></label><label>Date of birth <input name="dob" placeholder="DD/MM/YYYY"></label><button type="button">Verify</button></form>`),
+  // Passkeys: registers, then signs in, checking the signature with the registered public key (as a server would)
+  '/passkey.html': () => page('Passkeys · Test Site', `<h1>Passkeys</h1>
+<form onsubmit="return false"><label>Username <input name="username" autocomplete="username webauthn"></label></form>
+<p><button id="register" type="button">Create a passkey</button> <button id="signin" type="button">Sign in with a passkey</button></p>
+<pre id="out"></pre>
+<script>
+const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+const out = (t) => { document.getElementById('out').textContent = t }
+const challenge = () => crypto.getRandomValues(new Uint8Array(32))
+const der2raw = (der) => { const d = new Uint8Array(der); const rl = d[3], r = d.slice(4, 4 + rl), s = d.slice(6 + rl); const f = (n) => { const t = n.slice(-32), o = new Uint8Array(32); o.set(t, 32 - t.length); return o }; return new Uint8Array([...f(r), ...f(s)]) }
+async function verify(cred, want) {
+  const saved = JSON.parse(sessionStorage.getItem('passkey') || 'null')
+  const r = cred.response
+  const client = JSON.parse(new TextDecoder().decode(r.clientDataJSON))
+  if (client.type !== 'webauthn.get' || client.origin !== location.origin || client.challenge !== b64u(want)) return 'bad clientData ' + JSON.stringify(client)
+  const key = await crypto.subtle.importKey('spki', Uint8Array.from(atob(saved.key), (c) => c.charCodeAt(0)), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
+  const hash = await crypto.subtle.digest('SHA-256', r.clientDataJSON)
+  const data = new Uint8Array([...new Uint8Array(r.authenticatorData), ...new Uint8Array(hash)])
+  const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, der2raw(r.signature), data)
+  return ok && cred.id === saved.id && cred instanceof PublicKeyCredential ? 'signed in as ' + new TextDecoder().decode(r.userHandle) : 'bad signature'
+}
+document.getElementById('register').onclick = async () => {
+  try {
+    const c = await navigator.credentials.create({ publicKey: { rp: { name: 'Test Site' }, user: { id: new TextEncoder().encode('user-42'), name: 'alice@test.dev', displayName: 'Alice' },
+      challenge: challenge(), pubKeyCredParams: [{ type: 'public-key', alg: -7 }], authenticatorSelection: { residentKey: 'required' }, extensions: { credProps: true } } })
+    const spki = c.response.getPublicKey()
+    sessionStorage.setItem('passkey', JSON.stringify({ id: c.id, key: btoa(String.fromCharCode(...new Uint8Array(spki))) }))
+    const att = JSON.parse(JSON.stringify(c.toJSON()))
+    out('registered ' + c.id + ' alg ' + c.response.getPublicKeyAlgorithm() + ' rk ' + c.getClientExtensionResults().credProps?.rk + ' json ' + !!att.response.attestationObject)
+  } catch (e) { out('error ' + e.name + ': ' + e.message) }
+}
+document.getElementById('signin').onclick = async () => {
+  const ch = challenge()
+  try { out(await verify(await navigator.credentials.get({ publicKey: { challenge: ch, userVerification: 'preferred' } }), ch)) }
+  catch (e) { out('error ' + e.name + ': ' + e.message) }
+}
+// Passkeys offered in the username field
+if (location.hash === '#conditional') {
+  const ch = challenge()
+  navigator.credentials.get({ mediation: 'conditional', publicKey: { challenge: ch } }).then((c) => verify(c, ch)).then(out, (e) => out('error ' + e.name + ': ' + e.message))
+}
+</script>`),
 }
 
 // ─── HTTP ───
