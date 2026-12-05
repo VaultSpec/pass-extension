@@ -1,7 +1,7 @@
 {
   "name": "vaultspec-pass-extension",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "VaultSpec Pass for Chrome, Firefox and Safari",
   "license": "GPL-3.0-only",

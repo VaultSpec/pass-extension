@@ -101,7 +101,7 @@ async function manifest(browser) {
     name: 'VaultSpec Pass',
     short_name: 'Pass',
     version: pkg.version,
-    description: 'Fill passwords and one-time codes from your end-to-end encrypted VaultSpec Pass vault.',
+    description: 'Passwords, passkeys, one-time codes, cards and IDs from your end-to-end encrypted VaultSpec Pass vault.',
     homepage_url: 'https://pass.vaultspec.me',
     icons: { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png', 96: 'icons/icon-96.png', 128: 'icons/icon-128.png' },
     action: { default_popup: 'popup.html', default_title: 'VaultSpec Pass', default_icon: { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png' } },

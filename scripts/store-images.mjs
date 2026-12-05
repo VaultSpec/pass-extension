@@ -78,6 +78,8 @@ const shots = [
   ['screenshot-5-popup.png', 1280, 800, popups('Your vault, <em>a click away</em>', 'Logins for the site you’re on come first. Copy, fill, and see live one-time codes.', await img('07-popup-list'), await img('08-item-detail'))],
   ['screenshot-6-scan.png', 1280, 800, pageShot(await img('06-scan-result'), 'Scan the 2FA QR code', 'Add a site’s one-time code to your login from its setup page. No phone needed.')],
   ['screenshot-7-signup.png', 1280, 800, pageShot(await img('05-suggested-password'), 'Strong passwords on sign-up', 'New-password fields get a strong suggestion, filled into both fields.')],
+  ['screenshot-8-passkeys.png', 1280, 800, pageShot(await img('22-passkey-save'), 'Passkeys, <em>everywhere</em>', 'Save a site’s passkey in VaultSpec Pass and sign in with it on your phone and computer too.')],
+  ['screenshot-9-cards.png', 1280, 800, pageShot(await img('21-kyc-menu'), 'Cards, addresses, <em>Aadhaar and PAN</em>', 'Checkout, address and KYC forms filled from your vault in one click.')],
   ['promo-small-440x280.png', 440, 280, tile(440, 280, false)],
   ['promo-marquee-1400x560.png', 1400, 560, tile(1400, 560, true)],
 ]

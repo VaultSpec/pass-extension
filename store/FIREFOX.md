@@ -24,7 +24,13 @@ The add-on is dist/firefox. pass-fe/ is the VaultSpec Pass web app (github.com/V
 Trying it: sign-in needs a VaultSpec account (free; create one in VaultSpec Pass at https://pass.vaultspec.me). npm run e2e runs every feature in Chromium against a local test site.
 
 Access to all sites is optional, asked for only when the user turns on the in-field menu.
+
+Passkeys (1.1): with access to all sites, dist/firefox/webauthn.js (built from src/content/webauthn.ts) is registered in the page's MAIN world to answer navigator.credentials.create/get. It holds nothing secret and only relays to the background (src/background/passkeys.ts), which takes the origin from the sender frame and acts only after the user chooses in VaultSpec Pass's prompt.
 ```
+
+**Updates** (1.1 and later): `npx web-ext sign --channel listed --upload-source-code release/vaultspec-pass-<version>-source.zip`
+from `dist/firefox`, with your own AMO API key, or upload the Firefox zip under the add-on ▸ **Upload New Version**. Add the
+new screenshots (`store/screenshot-8-passkeys.png`, `store/screenshot-9-cards.png`) and the new description on the listing.
 
 4. Listing: use the name, summary and description from [../CHROMEWEBSTORE.md](../CHROMEWEBSTORE.md), with "Chrome's
    side panel" changed to "Firefox's sidebar". Category: **Privacy & Security** (plus Productivity). Licence: GPL-3.0.

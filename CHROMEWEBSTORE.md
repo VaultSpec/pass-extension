@@ -1,6 +1,6 @@
 # Chrome Web Store listing: VaultSpec Pass
 
-> Last updated: 2026-12-03
+> Last updated: 2026-12-05
 
 Everything to paste into the Chrome Web Store Developer Dashboard. Packages: `scripts/package.sh` (into `release/`).
 Images: `node scripts/store-images.mjs` (into `store/`). Firefox: [store/FIREFOX.md](store/FIREFOX.md).
@@ -39,7 +39,7 @@ get a closer look and can take longer.
 **Name**: VaultSpec Pass
 
 **Summary** (132 max, from the manifest):
-Fill passwords and one-time codes from your end-to-end encrypted VaultSpec Pass vault.
+Passwords, passkeys, one-time codes, cards and IDs from your end-to-end encrypted VaultSpec Pass vault.
 
 **Category**: Productivity (Tools subcategory if offered)
 
@@ -48,9 +48,15 @@ Fill passwords and one-time codes from your end-to-end encrypted VaultSpec Pass 
 **Description** (plain text; the store doesn't render Markdown):
 
 ```
-Your passwords and two-factor codes, right where you sign in.
+Your passwords, passkeys and two-factor codes, right where you sign in.
 
 VaultSpec Pass brings your vault into Chrome. Click into a sign-in field and your logins for that site are right there. Pick one and the username, password and one-time code are filled in for you. No copying, no switching to your phone.
+
+Passkeys that go everywhere
+When a site offers a passkey, save it in VaultSpec Pass. Sign in with it here, and on your iPhone, Android phone and Mac too: it syncs end-to-end encrypted with the rest of your vault. Sites that offer passkeys in the username field show yours in the VaultSpec menu. Prefer a security key or your phone? Choose "Use another device".
+
+Cards, addresses, Aadhaar and PAN
+Checkout, address and KYC forms fill from your vault: card number, expiry and security code, your name, email, phone and address, and Indian Aadhaar and PAN numbers, with the name and date of birth next to them.
 
 Make AutoFill work your way
 • Show suggestions: click a field and choose a login (the default).
@@ -100,7 +106,12 @@ Questions? support@vaultspec.in
 | Screenshot 3: unlock with Touch ID | 1280×800 | `store/screenshot-3-touch-id.png` |
 | Screenshot 4: save prompt | 1280×800 | `store/screenshot-4-save.png` |
 | Screenshot 5: popup list and item | 1280×800 | `store/screenshot-5-popup.png` |
-| Extra (Firefox only; Chrome takes 5): scanning a 2FA QR code, sign-up suggestion | 1280×800 | `store/screenshot-6-scan.png`, `store/screenshot-7-signup.png` |
+| Screenshot 8: saving a passkey | 1280×800 | `store/screenshot-8-passkeys.png` |
+| Screenshot 9: cards, Aadhaar and PAN | 1280×800 | `store/screenshot-9-cards.png` |
+| Extra: scanning a 2FA QR code, sign-up suggestion | 1280×800 | `store/screenshot-6-scan.png`, `store/screenshot-7-signup.png` |
+
+Chrome takes 5 screenshots: from 1.1, use 1 (fill), 8 (passkeys), 9 (cards and IDs), 2 (AutoFill modes) and 5 (popup).
+Firefox takes them all.
 | Small promo tile | 440×280 | `store/promo-small-440x280.png` |
 | Marquee promo tile | 1400×560 | `store/promo-marquee-1400x560.png` |
 
@@ -110,19 +121,19 @@ remakes them after UI changes.
 ## Privacy tab
 
 **Single purpose**:
-Fills and saves the user's passwords and one-time codes from their VaultSpec Pass vault on the websites they sign in to.
+Fills and saves the user's passwords, passkeys and one-time codes from their VaultSpec Pass vault on the websites they sign in to, and fills their saved cards, addresses and ID details into web forms.
 
 **Permission justifications**:
 
 | Permission | Justification |
 |---|---|
 | `activeTab` | When the user opens VaultSpec Pass from the toolbar, it fills the sign-in form or scans the 2FA QR code in that tab. It needs no access to other tabs. |
-| `scripting` | Adds the script that finds sign-in fields and fills the login the user picked. It runs in the tab the user opened the extension on, or, if the user allows access to all sites, in pages as they load so the fill menu appears in sign-in fields. |
+| `scripting` | Adds the script that finds sign-in, card and address fields and fills the item the user picked. It runs in the tab the user opened the extension on, or, if the user allows access to all sites, in pages as they load so the fill menu appears in those fields. With access to all sites it also adds a small script to secure pages that lets sites ask VaultSpec Pass for a passkey (navigator.credentials); a passkey is only saved or used after the user chooses it in VaultSpec Pass's prompt, and the user can turn passkeys off in Settings. |
 | `storage` | Keeps the user's settings and the encrypted session (sign-in tokens and the account's encrypted key material, which can't be read without the user's password). |
 | `sidePanel` | The user can open VaultSpec Pass in Chrome's side panel to keep their vault beside the page. |
 | Host permission: `https://pass-api.vaultspec.in/*`, `https://api.vaultspec.in/*` | VaultSpec's own servers, for signing in and syncing the user's end-to-end encrypted vault. |
 | Optional permission: `nativeMessaging` | Asked for only when the user clicks Connect under VaultSpec Pass for Mac in Settings. It lets the extension talk to the VaultSpec Pass app on the same computer, so the user can unlock the extension with Touch ID or the computer password there, and lock both together. Only the account key, sealed to this extension, is passed; nothing goes over the network. |
-| Optional host permission: `<all_urls>` | Asked for only when the user turns on the in-field menu (in the popup or Settings). It shows the fill icon and menu in sign-in fields on the sites the user visits, and offers to save logins after they sign in. Without it, the extension fills only from the toolbar. It reads only form fields, never page content in general. |
+| Optional host permission: `<all_urls>` | Asked for only when the user turns on the in-field menu (in the popup or Settings). It shows the fill icon and menu in sign-in, card and address fields on the sites the user visits, offers to save logins after they sign in, and offers the user's passkeys when a site asks for one. Without it, the extension fills only from the toolbar. It reads only form fields, never page content in general. |
 
 **Remote code**: No, I am not using remote code. All JavaScript is in the package; WebAssembly (Argon2, for the
 password key) is packaged too.
@@ -164,7 +175,8 @@ single purpose; not used to determine creditworthiness or for lending.
 
 | Version | Date | Changes | Status |
 |---|---|---|---|
-| 1.0.0 | 2026-12-03 | First release: AutoFill (three modes, code step, sign in after filling), save prompts, Scan QR code, popup and side panel, unlock with VaultSpec Pass for Mac | Draft |
+| 1.0.0 | 2026-12-03 | First release: AutoFill (three modes, code step, sign in after filling), save prompts, Scan QR code, popup and side panel, unlock with VaultSpec Pass for Mac | Submitted |
+| 1.1.0 | 2026-12-05 | Passkeys on websites (save, sign in, in the username field; same format as the apps); fill cards, identities, Aadhaar and PAN into checkout, address and KYC forms | Packaged |
 
 ## Review notes
 
@@ -176,5 +188,9 @@ Things reviewers may ask about, with answers:
   code is loaded from anywhere.
 - **Native messaging**: optional, requested on the user's click in Settings, and used only to talk to VaultSpec Pass
   for Mac (host `me.vaultspec.pass`), which the user installs separately. The extension works fully without it.
+- **Passkeys**: with access to all sites, a script in the page's own world (`webauthn.js`, packaged, registered
+  with `scripting.registerContentScripts`) answers `navigator.credentials.create/get`. It holds nothing secret: the
+  request goes to the background, which takes the origin from the frame itself, and nothing is saved or signed until
+  the user picks it in VaultSpec Pass's prompt. "Use another device" hands the request back to the browser.
 - **Website icons**: the popup shows site icons from Google's favicon service for saved logins (the site's domain
   only), as the web app does.
