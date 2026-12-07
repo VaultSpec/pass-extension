@@ -69,13 +69,20 @@ const tile = (w, h, big) => `
     </div>
   </div>`
 
+/** The two-column popup (760 px), shown at nearly its own size beside the caption. */
+const widePopup = (title, text, src) => `
+  <div class="stage" style="gap:48px;padding:0 60px">
+    <div class="copy"><div class="brand"><img src="${icon}">VaultSpec Pass</div><h1>${title}</h1><p>${text}</p></div>
+    <div class="shot" style="flex:none"><img src="${src}" style="width:740px"></div>
+  </div>`
+
 // Chrome shows up to 5 screenshots (the first five here); Firefox takes them all
 const shots = [
   ['screenshot-1-fill.png', 1280, 800, pageShot(await img('04-inline-menu'), 'Fill from the field', 'Click a sign-in field to see the logins saved for that site.')],
   ['screenshot-2-autofill.png', 1280, 800, popups('AutoFill, <em>your way</em>', 'Pick from a menu, fill on click, or have sign-in forms filled as the page loads. Even the code step.', await img('12a-settings'))],
   ['screenshot-3-touch-id.png', 1280, 800, popups('Unlock with <em>Touch ID</em>', 'Connect VaultSpec Pass for Mac to unlock with Touch ID, and lock both together.', await img('18-desktop-unlock-button'), await img('16-desktop-connected'))],
   ['screenshot-4-save.png', 1280, 800, pageShot(await img('03-save-prompt'), 'Save as you sign in', 'New and changed passwords are offered for saving, so the vault stays current.')],
-  ['screenshot-5-popup.png', 1280, 800, popups('Your vault, <em>a click away</em>', 'Logins for the site you’re on come first. Copy, fill, and see live one-time codes.', await img('07-popup-list'), await img('08-item-detail'))],
+  ['screenshot-5-popup.png', 1280, 800, widePopup('Your vault, <em>a click away</em>', 'Logins for the site you’re on come first. Autofill, copy, and see live 2FA codes.', await img('08-item-detail'))],
   ['screenshot-6-scan.png', 1280, 800, pageShot(await img('06-scan-result'), 'Scan the 2FA QR code', 'Add a site’s one-time code to your login from its setup page. No phone needed.')],
   ['screenshot-7-signup.png', 1280, 800, pageShot(await img('05-suggested-password'), 'Strong passwords on sign-up', 'New-password fields get a strong suggestion, filled into both fields.')],
   ['screenshot-8-passkeys.png', 1280, 800, pageShot(await img('22-passkey-save'), 'Passkeys, <em>everywhere</em>', 'Save a site’s passkey in VaultSpec Pass and sign in with it on your phone and computer too.')],
