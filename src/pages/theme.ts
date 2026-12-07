@@ -6,6 +6,17 @@ export async function applyTheme(theme?: string) {
   const t = theme ?? (await getSettings().catch(() => ({ theme: 'system' }))).theme
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
   else delete document.documentElement.dataset.theme
+  following ||= follow()
+}
+
+/** Pages left open (the side panel, menus in web pages) switch as soon as the setting changes elsewhere. */
+let following = false
+function follow() {
+  ext.storage.onChanged.addListener((changes, area) => {
+    const next = (changes.settings?.newValue as { theme?: string } | undefined)?.theme
+    if (area === 'local' && next) void applyTheme(next)
+  })
+  return true
 }
 
 /** A message to the background, unwrapping `{ ok, value | error }`. */

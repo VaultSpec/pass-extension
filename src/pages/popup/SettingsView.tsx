@@ -9,6 +9,8 @@ import { applyTheme, ask } from '../theme'
 import type { PopupContext } from './Home'
 import { DesktopSection } from './Desktop'
 
+const THEMES: [Settings['theme'], string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]
+
 export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | null; onChanged: () => void; onBack: () => void }) {
   const store = useStore()
   const [signingOut, setSigningOut] = useState(false)
@@ -35,6 +37,19 @@ export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | n
         <div className="grow" style={{ fontWeight: 700 }}>Settings</div>
       </div>
       <div className="pop-scroll pad stack" style={{ gap: 18 }}>
+        <section className="set-section">
+          <div className="group">
+            <div className="set-row">
+              <div className="set-text"><span className="set-title">Appearance</span></div>
+              <div className="segmented" role="group" aria-label="Appearance">
+                {THEMES.map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={s.theme === value}
+                    onClick={() => { void applyTheme(value); void set({ theme: value }) }}>{label}</button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
         <section className="set-section">
           <div className="set-head"><h2>AutoFill</h2></div>
           <div className="group">
@@ -105,12 +120,6 @@ export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | n
               <div className="set-text"><span className="set-title">Lock after</span><span className="set-desc">Without use. The vault always locks when the browser closes.</span></div>
               <select className="select set-select" value={s.autoLock} onChange={(e) => void set({ autoLock: Number(e.target.value) })} aria-label="Lock after">
                 {AUTO_LOCK_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-              </select>
-            </div>
-            <div className="set-row">
-              <div className="set-text"><span className="set-title">Appearance</span></div>
-              <select className="select set-select" value={s.theme} onChange={(e) => { const theme = e.target.value as Settings['theme']; void applyTheme(theme); void set({ theme }) }} aria-label="Appearance">
-                <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
               </select>
             </div>
           </div>
