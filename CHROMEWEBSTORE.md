@@ -177,6 +177,7 @@ single purpose; not used to determine creditworthiness or for lending.
 |---|---|---|---|
 | 1.0.0 | 2026-12-03 | First release: AutoFill (three modes, code step, sign in after filling), save prompts, Scan QR code, popup and side panel, unlock with VaultSpec Pass for Mac | Submitted |
 | 1.1.0 | 2026-12-05 | Passkeys on websites (save, sign in, in the username field; same format as the apps); fill cards, identities, Aadhaar and PAN into checkout, address and KYC forms | Packaged |
+| 1.2.0 | 2026-12-07 | A wider, two-column popup: the account and vault menu, search and New item on top; Suggestions, All items, Favorites or one kind of item and the list on the left; the chosen item with Autofill on the right | Packaged |
 
 ## Review notes
 
