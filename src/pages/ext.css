@@ -3,7 +3,8 @@
 
 /* ─── Toolbar popup and side panel ───────────────────────────────────────── */
 
-body.ext-popup { width: 380px; height: 600px; overflow: hidden; }
+/* Browsers cap a toolbar popup at 800 × 600 */
+body.ext-popup { width: 760px; height: 580px; overflow: hidden; }
 body.ext-popup.panel { width: auto; height: 100vh; }
 .ext-popup #root { height: 100%; }
 .ext-popup .auth { padding: 20px 16px; align-content: start; overflow-y: auto; height: 100%; }
@@ -15,9 +16,59 @@ body.ext-popup.panel { width: auto; height: 100vh; }
 .ext-popup .icon-btn { width: 32px; height: 32px; }
 
 .pop { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.pop-head { display: flex; align-items: center; gap: 6px; padding: 10px 10px 8px 12px; flex: none; border-bottom: 1px solid var(--outline); }
+.pop-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; flex: none; border-bottom: 1px solid var(--outline); background: var(--surface); position: relative; z-index: 5; }
 .pop-head .search { flex: 1; margin: 0; }
-.pop-head .search .input { height: 34px; }
+.pop-head .search svg { left: 13px; }
+.pop-head .search .input { height: 40px; padding-left: 38px; border-radius: 12px; font-size: 14px; background: var(--bg); border: 1.5px solid var(--outline); }
+.pop-head .search .input:focus { border-color: var(--accent-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); outline: none; }
+.add-btn { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 12px; color: #fff; background: var(--accent); }
+.add-btn:hover { filter: brightness(1.1); }
+
+/* The account and vault menu, top left */
+.account { position: relative; flex: none; }
+.account-btn { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 4px; border-radius: 12px; text-align: left; }
+.account-btn:hover, .account-btn[aria-expanded="true"] { background: var(--raised); }
+.pop-split .account-btn { width: 224px; }
+.account-logo { display: grid; place-items: center; flex: none; }
+.account-name { display: grid; min-width: 0; line-height: 1.25; }
+.account-name > :first-child { font-weight: 650; font-size: 14px; }
+.account-name > .faint { font-size: 11.5px; }
+.account-menu { top: calc(100% + 6px); left: 0; width: 264px; max-height: 480px; overflow-y: auto; }
+.account-menu button { height: 36px; font-size: 13.5px; }
+.account-menu button svg { color: var(--muted); flex: none; }
+.account-menu button[aria-checked="true"] > svg:last-child { color: var(--accent-text); }
+.menu-label { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* Two columns: the list, and the chosen item */
+.split { flex: 1; min-height: 0; display: flex; }
+.split-list { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.pop-split .split-list { flex: none; width: 264px; border-right: 1px solid var(--outline); background: color-mix(in srgb, var(--surface) 55%, var(--bg)); }
+.split-detail { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+.split-detail .detail-head { padding: 10px 14px; }
+.split-detail .detail { padding: 4px 22px 40px; }
+.split-detail .detail-hero h1 { font-size: 21px; }
+.split-detail .editor { padding: 8px 22px 48px; }
+/* Autofill sits in the item's toolbar, at the left where the narrow layout's Back button would be */
+.split-detail .autofill { position: absolute; z-index: 3; top: 10px; left: 14px; height: 32px; padding: 0 16px; border-radius: 10px; }
+.pop-split .detail-head .mobile-only { display: none; }
+.split-empty { flex: 1; align-content: center; }
+
+.filter { position: relative; display: flex; align-items: center; gap: 10px; margin: 8px 8px 2px; padding: 8px 10px; border-radius: 10px; flex: none; cursor: pointer; }
+.filter:hover { background: var(--raised); }
+.filter select { appearance: none; flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: 650 14px var(--font); cursor: pointer; padding: 2px 0; }
+.filter select:focus-visible { outline: none; }
+.filter:has(select:focus-visible) { box-shadow: 0 0 0 2px var(--accent-text); }
+
+.item-list { padding: 2px 8px 16px; }
+.item-list .list-section { padding: 12px 10px 4px; }
+.pop .item-list .list-row { padding: 7px 10px; border-radius: 10px; }
+.pop .item-list .list-row .title { font-size: 14px; }
+.pop .item-list .list-row .sub { font-size: 12.5px; }
+.pop-split .item-list .list-row { transition: none; }
+.pop-split .item-list .list-row[aria-selected="true"] { background: var(--accent); }
+.pop-split .item-list .list-row[aria-selected="true"] .title { color: #fff; }
+.pop-split .item-list .list-row[aria-selected="true"] .sub { color: rgba(255, 255, 255, 0.82); }
+.pop-split .item-list .list-row[aria-selected="true"] .fav { color: #fff; }
 .pop-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .pop-scroll.pad { padding: 10px 10px 20px; }
 .pop-body { flex: 1; min-height: 0; overflow-y: auto; }

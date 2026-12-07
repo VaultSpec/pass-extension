@@ -62,11 +62,17 @@ async function launch(userDataDir = '') {
 /** The toolbar popup, opened as its own window so the test page stays the active tab. */
 async function openPopup(ctx, sw, id) {
   const waiting = ctx.waitForEvent('page', (p) => p.url().includes('popup.html'))
-  await sw.evaluate((url) => chrome.windows.create({ url, type: 'popup', width: 380, height: 640 }), `chrome-extension://${id}/popup.html`)
+  await sw.evaluate((url) => chrome.windows.create({ url, type: 'popup', width: 760, height: 620 }), `chrome-extension://${id}/popup.html`)
   const pop = await waiting
-  await pop.setViewportSize({ width: 380, height: 600 })
+  await pop.setViewportSize({ width: 760, height: 580 })
   await pop.waitForLoadState()
   return pop
+}
+
+/** Everything but the list is in the account menu at the popup's top left. */
+async function fromMenu(pop, label) {
+  await pop.click('button.account-btn')
+  await pop.click(`.account-menu button:has-text("${label}")`)
 }
 
 const frame = async (page, name, timeout = 5000) => {
@@ -200,7 +206,8 @@ try {
   pop = await openPopup(ctx, sw, id)
   await pop.waitForSelector('text=For localhost')
   await shot(pop, '07-popup-list')
-  await pop.locator('.list-row', { hasText: 'alice@test.dev' }).locator('button.fill-btn').click()
+  await pop.locator('.list-row', { hasText: 'alice@test.dev' }).locator('button').first().click()
+  await pop.click('button.autofill')
   await page.waitForFunction(() => document.querySelector('input[name=email]').value === 'alice@test.dev')
   assert.equal(await page.inputValue('input[name=password]'), 'Hunter2-Changed!')
   ok('popup Fill filled the page')
@@ -219,7 +226,7 @@ try {
   step('Popup: Scan QR code')
   await page.goto(`${SITE}/2fa-setup.html`)
   pop = await openPopup(ctx, sw, id)
-  await pop.click('button:has-text("Scan QR code")')
+  await fromMenu(pop, 'Scan QR code')
   await pop.waitForSelector('text=Add One-Time Code')
   await pop.waitForSelector('text=Test Site')
   await shot(pop, '09-popup-scan')
@@ -228,7 +235,7 @@ try {
 
   step('Generator in the popup')
   pop = await openPopup(ctx, sw, id)
-  await pop.click('button:has-text("Generator")')
+  await fromMenu(pop, 'Password generator')
   await pop.waitForSelector('.gen-output')
   await pop.click('button[role=tab]:has-text("PIN")')
   await pop.waitForSelector('.gen-pin')
@@ -325,7 +332,7 @@ try {
 
   step('Settings: AutoFill modes, account settings on the web')
   pop = await openPopup(ctx, sw, id)
-  await pop.click('button:has-text("Settings")')
+  await fromMenu(pop, 'Settings')
   await pop.waitForSelector('text=Fill when the page loads')
   await pop.click('button[role=radio]:has-text("Fill on click")')
   await pop.waitForSelector('button[role=radio][aria-checked=true]:has-text("Fill on click")')
@@ -338,7 +345,10 @@ try {
 
   step('Lock')
   pop = await openPopup(ctx, sw, id)
-  await pop.click('button:has-text("Lock")')
+  await pop.click('button.account-btn')
+  await pop.waitForTimeout(300)
+  await shot(pop, '11b-account-menu')
+  await pop.click('.account-menu button:has-text("Lock")')
   await pop.waitForSelector('text=Unlock your vault')
   await shot(pop, '12-locked')
   await pop.close()
@@ -487,7 +497,7 @@ try {
       await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
       ok('signed in to the existing account')
 
-      await pop.click('button:has-text("Settings")')
+      await fromMenu(pop, 'Settings')
       await pop.click('button:has-text("Connect")')
       const confirm = await pop.waitForSelector('text=/Confirm [A-Z2-9]{3}-[A-Z2-9]{3} in/')
       const shown = (await confirm.textContent()).match(/[A-Z2-9]{3}-[A-Z2-9]{3}/)[0]
@@ -510,7 +520,7 @@ try {
       assert.ok((await hostLog()).some((e) => e.method === 'unlock' && e.email === 'code@test.dev'))
       ok('unlocked through the app (Touch ID stand-in), right when the popup opened')
       await pop.waitForSelector('text=alice@test.dev') // synced: locking now isn't undone by the sync finishing
-      await pop.click('button:has-text("Lock")')
+      await fromMenu(pop, 'Lock')
       await pop.waitForSelector('text=Unlock with Touch ID')
       await pop.waitForTimeout(1000)
       assert.equal(await pop.locator('input[aria-label=Search]').count(), 0, 'locking in the popup doesn’t ask the app right away')
@@ -532,7 +542,7 @@ try {
       assert.equal(await pop.locator('input[aria-label=Search]').count(), 1)
       ok('the app locking another account leaves this one unlocked')
 
-      await pop.click('button:has-text("Settings")')
+      await fromMenu(pop, 'Settings')
       await pop.click('button:has-text("Disconnect")')
       await pop.waitForSelector('button:has-text("Connect")')
       assert.equal((await hostLog()).filter((e) => e.method === 'unpair').length, 1)
