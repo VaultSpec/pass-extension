@@ -21,7 +21,7 @@ type State =
   | { kind: 'scan'; unlocked: boolean; host: string; vaults: { id: string; name: string }[]; logins: LoginChoice[]
       result: { ok: true; value: OtpAccount } | { ok: false; error: string } }
   | { kind: 'passkey'; mode: 'create' | 'get'; unlocked: boolean; rpId: string; rpName: string; userName: string
-      vaults: { id: string; name: string }[]; selectedVault: string | null
+      vaults: { id: string; name: string }[]; selectedVault: string | null; logins: LoginChoice[]; suggested: string | null
       passkeys: { ref: string; title: string; userName: string; vault: string; icon: Payload }[] }
 
 const token = location.hash.slice(1)
@@ -82,17 +82,24 @@ function Locked({ what }: { what: string }) {
   )
 }
 
-/** A site asked for a passkey: save a new one, or sign in with one. "Use another device" hands it to the browser. */
+/**
+ * A site asked for a passkey: save a new one (on one of the site's logins, or a new login), or sign in with one.
+ * "Use another device" hands it to the browser.
+ */
 function PasskeyPrompt({ state, onDone }: { state: Extract<State, { kind: 'passkey' }>; onDone: (m: string) => void }) {
   const [vaultId, setVaultId] = useState(state.vaults.find((v) => v.id === state.selectedVault)?.id ?? state.vaults[0]?.id ?? '')
+  // The login with the same user name (or the site's only login) is picked; else a new login
+  const [itemId, setItemId] = useState<string | null>(state.suggested ?? null)
+  const picked = useRef(false)
+  useEffect(() => { if (!picked.current) setItemId(state.suggested ?? null) }, [state.suggested])
   const [working, setWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const create = state.mode === 'create'
   const act = async (action: 'use' | 'save' | 'other', ref?: string) => {
     setWorking(true); setError(null)
     try {
-      const r = await ask<{ title?: string; vault?: string } | null>({ type: 'prompt.passkey', token, action, ref, vaultId })
-      if (action === 'save' && r) onDone(`Passkey saved in ${r.vault}`)
+      const r = await ask<{ title?: string; vault?: string } | null>({ type: 'prompt.passkey', token, action, ref, vaultId, itemId })
+      if (action === 'save' && r) onDone(r.title ? `Passkey saved to ${r.title}` : `Passkey saved in ${r.vault}`)
       else if (action === 'use' && r) onDone(`Signed in with ${r.title}`)
     } catch (e) { setError((e as Error).message); setWorking(false) }
   }
@@ -118,7 +125,11 @@ function PasskeyPrompt({ state, onDone }: { state: Extract<State, { kind: 'passk
         </>
       ) : create ? (
         <>
-          {state.vaults.length > 1 ? (
+          {state.logins?.length ? (
+            <TargetPicker logins={state.logins} value={itemId} newLabel={`New login for ${state.rpName}`}
+                          onChange={(id) => { picked.current = true; setItemId(id) }} />
+          ) : null}
+          {itemId === null && state.vaults.length > 1 ? (
             <select className="select" value={vaultId} onChange={(e) => setVaultId(e.target.value)} aria-label="Vault">
               {state.vaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select>

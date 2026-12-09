@@ -6,7 +6,7 @@ import type { Payload } from '../../pass-fe/web/src/lib/items'
 import { ItemIcon } from '../../pass-fe/web/src/ui/kit'
 import type { OtpAccount } from '../shared/otpauth'
 
-export interface LoginChoice { id: string; title: string; username: string; hasTotp: boolean; icon: Payload }
+export interface LoginChoice { id: string; title: string; username: string; hasTotp: boolean; icon: Payload; note?: string }
 
 /** The account a QR code sets up, with its current code so the user can see it works. */
 export function OtpCard({ account }: { account: OtpAccount }) {
@@ -40,7 +40,7 @@ export function TargetPicker({ logins, value, onChange, newLabel }: { logins: Lo
           <ItemIcon payload={l.icon} size={26} />
           <span className="grow" style={{ minWidth: 0 }}>
             <span className="truncate" style={{ display: 'block', fontWeight: 600, fontSize: 13.5 }}>{l.title}</span>
-            <span className="muted truncate" style={{ display: 'block', fontSize: 12 }}>{l.username || ' '}{l.hasTotp ? ' · has a code' : ''}</span>
+            <span className="muted truncate" style={{ display: 'block', fontSize: 12 }}>{[l.username, l.note ?? (l.hasTotp ? 'has a code' : '')].filter(Boolean).join(' · ') || ' '}</span>
           </span>
         </button>
       ))}

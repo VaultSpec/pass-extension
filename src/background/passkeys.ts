@@ -96,8 +96,26 @@ export async function assertion(f: Found, rp: RelyingParty, options: Json): Prom
 
 class Excluded extends Error {}
 
-/** Makes a passkey, saves it on the right login (protocol §6, Saving) and returns the registration response. */
-async function register(rp: RelyingParty, options: Json, vaultId: string): Promise<Json> {
+/**
+ * The login a new passkey goes on when the user hasn't picked one: the site's login with the same user name, else one
+ * with no user name (protocol §6, Saving).
+ */
+function defaultLogin(logins: Item[], userName: string) {
+  return logins.find((i) => userName && text(i.payload, 'username').toLowerCase() === userName.toLowerCase())
+    ?? logins.find((i) => !text(i.payload, 'username'))
+}
+
+/** The site's logins in vaults the user can change. */
+function loginsForRp(s: Awaited<ReturnType<typeof vault>>, rpId: string) {
+  const editable = new Set(s.vaults.filter((v) => v.canEdit).map((v) => v.id))
+  return s.items.filter((i) => editable.has(i.vaultId) && typeOf(i.payload) === 'login' && forRp(i.payload.urls, rpId))
+}
+
+/**
+ * Makes a passkey, saves it and returns the registration response. It goes on `target` when the user picked a login,
+ * on a new login in `vaultId` when they chose a new one (`null`), else on the matching login in `vaultId`.
+ */
+async function register(rp: RelyingParty, options: Json, vaultId: string, target?: Item | null): Promise<Json> {
   const s = await vault()
   const user = (options.user ?? {}) as { id?: string; name?: string; displayName?: string }
   const rpInfo = (options.rp ?? {}) as { name?: string }
@@ -113,15 +131,14 @@ async function register(rp: RelyingParty, options: Json, vaultId: string): Promi
     key: b64url(pkcs8), created: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
   }
 
-  const logins = s.items.filter((i) => i.vaultId === vaultId && typeOf(i.payload) === 'login' && forRp(i.payload.urls, rp.rpId))
-  const existing = logins.find((i) => userName && text(i.payload, 'username').toLowerCase() === userName.toLowerCase())
-    ?? logins.find((i) => !text(i.payload, 'username'))
+  const existing = target !== undefined ? target
+    : defaultLogin(s.items.filter((i) => i.vaultId === vaultId && typeOf(i.payload) === 'login' && forRp(i.payload.urls, rp.rpId)), userName)
   const payload: Payload = existing
     ? { ...existing.payload, ...(text(existing.payload, 'username') ? {} : { username: userName }),
         passkeys: [...passkeysOf(existing.payload).filter((k) => !(k.rp_id === rp.rpId && k.user_handle === passkey.user_handle)), passkey] }
     : { type: 'login', title: rpInfo.name || rp.rpId, favorite: false, username: userName, password: '', urls: [`https://${rp.rpId}`], passkeys: [passkey] }
   touch()
-  await s.save(payload, existing ?? null, vaultId)
+  await s.save(payload, existing ?? null, existing?.vaultId ?? vaultId)
 
   const clientData = clientDataJSON('webauthn.create', String(options.challenge ?? ''), rp.origin)
   const authData = await registrationAuthData(rp.rpId, credentialId, x, y)
@@ -213,9 +230,20 @@ export async function promptState(token: unknown, sender: Sender) {
   const unlocked = s.phase.name === 'unlocked'
   const user = (p.options.user ?? {}) as { name?: string; displayName?: string }
   const rpName = String((p.options.rp as Json | undefined)?.name ?? '') || p.rp.rpId
+  const userName = String(user.name || user.displayName || '')
+  // Saving: the site's logins to put the passkey on, the likeliest first
+  const logins = unlocked && p.kind === 'create' ? loginsForRp(s, p.rp.rpId) : []
+  const likely = defaultLogin(logins, String(user.name ?? '')) ?? (logins.length === 1 ? logins[0] : undefined)
+  const multiVault = s.vaults.filter((v) => v.canEdit).length > 1
+  const choices = (likely ? [likely, ...logins.filter((i) => i !== likely)] : logins).map((i) => ({
+    id: i.id, title: displayTitle(i.payload), username: text(i.payload, 'username'), hasTotp: false,
+    note: [passkeysOf(i.payload).some((k) => k.rp_id === p.rp.rpId) ? 'has a passkey' : '', multiVault ? s.vault(i.vaultId)?.name ?? '' : '']
+      .filter(Boolean).join(' · '),
+    icon: { type: 'login', title: i.payload.title, urls: i.payload.urls?.slice(0, 1) ?? [] } as Payload,
+  }))
   return {
     kind: 'passkey' as const, mode: p.kind, unlocked, rpId: p.rp.rpId, rpName,
-    userName: String(user.name || user.displayName || ''),
+    userName, logins: choices, suggested: likely?.id ?? null,
     passkeys: unlocked && p.kind === 'get' ? passkeysFor(s.items, p.rp.rpId, allowList(p.options)).map((f) => passkeySummary(f, s.vault(f.item.vaultId)?.name)) : [],
     vaults: unlocked ? s.vaults.filter((v) => v.canEdit).map((v) => ({ id: v.id, name: v.name })) : [],
     selectedVault: s.selectedVault,
@@ -223,7 +251,7 @@ export async function promptState(token: unknown, sender: Sender) {
 }
 
 /** The user's choice in the prompt. */
-export async function promptAction(msg: { token: string; action: 'use' | 'save' | 'other' | 'cancel'; ref?: string; vaultId?: string }, sender: Sender) {
+export async function promptAction(msg: { token: string; action: 'use' | 'save' | 'other' | 'cancel'; ref?: string; vaultId?: string; itemId?: string | null }, sender: Sender) {
   const p = promptFor(msg.token, sender)
   if (msg.action === 'other') return finish(p, FALLBACK)
   if (msg.action === 'cancel') return finish(p, notAllowed())
@@ -236,15 +264,22 @@ export async function promptAction(msg: { token: string; action: 'use' | 'save' 
     return { title: displayTitle(found.item.payload) }
   }
   if (msg.action === 'save' && p.kind === 'create') {
-    const target = s.vaults.find((v) => v.id === msg.vaultId && v.canEdit) ?? s.vaults.find((v) => v.id === s.selectedVault && v.canEdit) ?? s.vaults.find((v) => v.canEdit)
+    // A login the user picked: one of this site's, in a vault they can change
+    let item: Item | null | undefined
+    if (typeof msg.itemId === 'string') {
+      item = loginsForRp(s, p.rp.rpId).find((i) => i.id === msg.itemId)
+      if (!item) throw new Error('That login isn’t in your vault any more.')
+    } else if (msg.itemId === null) item = null
+    const target = item ? s.vault(item.vaultId)
+      : s.vaults.find((v) => v.id === msg.vaultId && v.canEdit) ?? s.vaults.find((v) => v.id === s.selectedVault && v.canEdit) ?? s.vaults.find((v) => v.canEdit)
     if (!target) throw new Error('You don’t have a vault you can save to.')
     try {
-      finish(p, { result: 'credential', credential: await register(p.rp, p.options, target.id) })
+      finish(p, { result: 'credential', credential: await register(p.rp, p.options, target.id, item) })
     } catch (e) {
       if (e instanceof Excluded) { finish(p, { result: 'error', name: 'InvalidStateError', message: 'A passkey for this account is already saved in VaultSpec Pass.' }); return null }
       throw e
     }
-    return { vault: target.name }
+    return { vault: target.name, title: item ? displayTitle(item.payload) : undefined }
   }
   throw new Error('Not allowed.')
 }
