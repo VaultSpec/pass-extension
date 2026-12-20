@@ -1,0 +1,44 @@
+# Types, tests, the Chrome, Firefox and Safari builds, and Mozilla's linter, on every pull request and push to main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # "edited" too: pointing a pull request at another base changes what would be merged
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  extension:
+    name: Types, tests and builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Test
+        run: npm test
+      # Checks the types first
+      - name: Build
+        id: build
+        if: ${{ !cancelled() }}
+        run: npm run build
+      - name: Firefox lint
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: npm run lint:firefox
