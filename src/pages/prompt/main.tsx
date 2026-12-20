@@ -15,14 +15,15 @@ import { fromSetupKey } from '../../shared/otpauth'
 import { applyTheme, ask, watchVault } from '../theme'
 import { OtpCard, TargetPicker } from '../common'
 import type { LoginChoice } from '../common'
+import type { VaultChoice, WorkVault } from '../../shared/workVaults'
 
 type State =
-  | { kind: 'save'; unlocked: boolean; vaults: { id: string; name: string }[]
+  | { kind: 'save'; unlocked: boolean; vaults: VaultChoice[]; work: WorkVault | null
       pending: { host: string; username: string; action: 'save' | 'update'; itemTitle: string } | null }
-  | { kind: 'scan'; unlocked: boolean; host: string; vaults: { id: string; name: string }[]; logins: LoginChoice[]
+  | { kind: 'scan'; unlocked: boolean; host: string; vaults: VaultChoice[]; logins: LoginChoice[]
       result: { ok: true; value: OtpAccount } | { ok: false; error: string } }
   | { kind: 'passkey'; mode: 'create' | 'get'; unlocked: boolean; rpId: string; rpName: string; userName: string
-      vaults: { id: string; name: string }[]; selectedVault: string | null; logins: LoginChoice[]; suggested: string | null
+      vaults: VaultChoice[]; work: WorkVault | null; selectedVault: string | null; logins: LoginChoice[]; suggested: string | null
       passkeys: { ref: string; title: string; userName: string; vault: string; icon: Payload }[] }
 
 const token = location.hash.slice(1)
@@ -131,9 +132,7 @@ function PasskeyPrompt({ state, onDone }: { state: Extract<State, { kind: 'passk
                           onChange={(id) => { picked.current = true; setItemId(id) }} />
           ) : null}
           {itemId === null && state.vaults.length > 1 ? (
-            <select className="select" value={vaultId} onChange={(e) => setVaultId(e.target.value)} aria-label="Vault">
-              {state.vaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-            </select>
+            <VaultChoiceField vaults={state.vaults} work={state.work} value={vaultId} onChange={setVaultId} />
           ) : null}
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             <button className="btn btn-primary" disabled={working || !state.vaults.length} onClick={() => void act('save')}>Save Passkey</button>
@@ -166,6 +165,23 @@ function PasskeyPrompt({ state, onDone }: { state: Extract<State, { kind: 'passk
   )
 }
 
+/** Where to save. On a work site, a work vault is suggested; it's never chosen without asking. */
+function VaultChoiceField({ vaults, work, value, onChange }: { vaults: VaultChoice[]; work: WorkVault | null; value: string; onChange: (id: string) => void }) {
+  return (
+    <>
+      <select className="select" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Vault">
+        {vaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+      </select>
+      {work && value !== work.id && !work.others.includes(value) ? (
+        <div className="row" style={{ gap: 8 }}>
+          <span className="small grow">This looks like a work login for {work.org}.</span>
+          <button type="button" className="btn btn-ghost" style={{ flex: 'none' }} onClick={() => onChange(work.id)}>Use “{work.name}”</button>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
 function SaveLogin({ state, onDone }: { state: Extract<State, { kind: 'save' }>; onDone: (m: string) => void }) {
   const [vaultId, setVaultId] = useState(state.vaults[0]?.id ?? '')
   const [working, setWorking] = useState(false)
@@ -187,9 +203,7 @@ function SaveLogin({ state, onDone }: { state: Extract<State, { kind: 'save' }>;
         {p.username ? <div className="muted small">{p.username}</div> : null}
       </div>
       {p.action === 'save' && state.vaults.length > 1 ? (
-        <select className="select" value={vaultId} onChange={(e) => setVaultId(e.target.value)} aria-label="Vault">
-          {state.vaults.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-        </select>
+        <VaultChoiceField vaults={state.vaults} work={state.work} value={vaultId} onChange={setVaultId} />
       ) : null}
       {error ? <p className="error-text">{error}</p> : null}
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>

@@ -7,7 +7,7 @@
  * every time the browser idles the service worker; locked, it's allowed to stop.
  */
 import { PassStore } from '../../pass-fe/web/src/lib/store'
-import type { Item, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
+import type { Item, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
 import { argon2Direct } from '../../pass-fe/web/src/crypto/argon2'
 import { ext } from '../shared/ext'
 import { getSettings } from '../shared/settings'
@@ -25,6 +25,8 @@ export interface Snapshot {
   syncing: boolean
   syncError: string | null
   vaults: PublicVault[]
+  /** Organisations you're in: for grouping vaults and suggesting a work vault. */
+  orgs: OrgInfo[]
   items: Item[]
   generated: PassStore['generated']
   unlocked: boolean
@@ -96,7 +98,7 @@ export function snapshot(s: PassStore): Snapshot {
     phase: s.phase, email: s.email, remember: s.remember, fingerprint: s.fingerprint, selectedVault: s.selectedVault,
     syncing: s.syncing, syncError: s.syncError,
     vaults: s.vaults.map((v) => ({ ...v, key: [] })),
-    items: s.items, generated: s.generated, unlocked: s.phase.name === 'unlocked',
+    orgs: s.orgs, items: s.items, generated: s.generated, unlocked: s.phase.name === 'unlocked',
   }
 }
 

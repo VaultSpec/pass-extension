@@ -4,7 +4,7 @@
  * the right. A narrow side panel shows one column at a time. Item detail, the editor and the generator are the web
  * app's screens.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Check, ChevronsUpDown, Dices, Globe, Lock, Maximize2, PanelRight, Plus, ScanLine, Search, Settings as Gear, Star } from 'lucide-react'
 import { displayTitle, matches, subtitle, TYPES, typeOf } from '../../../pass-fe/web/src/lib/items'
 import type { ItemType, Payload } from '../../../pass-fe/web/src/lib/items'
@@ -22,6 +22,7 @@ import type { Settings } from '../../shared/settings'
 import { ask } from '../theme'
 import { ScanView } from './Scan'
 import { SettingsView, WEB_APP } from './SettingsView'
+import { vaultGroups } from '../../../pass-fe/web/src/lib/orgs'
 
 export interface PopupContext {
   tab: { id: number; windowId: number; url: string; title: string } | null
@@ -271,6 +272,7 @@ function AccountMenu({ ctx, compact, onView }: { ctx: PopupContext | null; compa
   const close = useCallback(() => setOpen(false), [])
   useOutside(ref, close, open)
   const current = store.selectedVault ? store.vault(store.selectedVault) : undefined
+  const groups = vaultGroups(store)
   const pick = (run: () => void) => () => { setOpen(false); run() }
   return (
     <div className="account" ref={ref}>
@@ -286,14 +288,19 @@ function AccountMenu({ ctx, compact, onView }: { ctx: PopupContext | null; compa
       </button>
       {open ? (
         <div className="menu account-menu" role="menu">
-          <div className="menu-label">Vaults</div>
+          <div className="menu-label">{groups.length > 1 ? 'Personal' : 'Vaults'}</div>
           <button role="menuitemradio" aria-checked={!current} onClick={pick(() => store.selectVault(null))}>
             <VaultBadge all size={26} /><span className="grow">All vaults</span>{!current ? <Check size={16} /> : null}
           </button>
-          {store.vaults.map((v) => (
-            <button key={v.id} role="menuitemradio" aria-checked={current?.id === v.id} onClick={pick(() => store.selectVault(v.id))}>
-              <VaultBadge icon={v.icon} size={26} /><span className="grow truncate">{v.name}</span>{current?.id === v.id ? <Check size={16} /> : null}
-            </button>
+          {groups.map(({ org, vaults }) => (
+            <Fragment key={org?.id ?? 'personal'}>
+              {org ? <div className="menu-label">{org.name} · its owners can open these</div> : null}
+              {vaults.map((v) => (
+                <button key={v.id} role="menuitemradio" aria-checked={current?.id === v.id} onClick={pick(() => store.selectVault(v.id))}>
+                  <VaultBadge icon={v.icon} size={26} /><span className="grow truncate">{v.name}</span>{current?.id === v.id ? <Check size={16} /> : null}
+                </button>
+              ))}
+            </Fragment>
           ))}
           <hr />
           <button role="menuitem" onClick={pick(() => onView('generator'))}><Dices size={17} />Password generator</button>

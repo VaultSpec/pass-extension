@@ -6,13 +6,13 @@
  * generator screens work unchanged in the popup and side panel.
  */
 import { useSyncExternalStore } from 'react'
-import type { GeneratedPassword, Item, NewFile, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
+import type { GeneratedPassword, Item, NewFile, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
 import type { Attachment, Payload } from '../../pass-fe/web/src/lib/items'
 import type { StorageUsage } from '../../pass-fe/web/src/lib/api'
 import type { Snapshot } from '../background/vault'
 import { ext } from '../shared/ext'
 
-export type { GeneratedPassword, Item, NewFile, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
+export type { GeneratedPassword, Item, NewFile, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
 export type Role = VaultInfo['role']
 
 export const AUTO_LOCK_KEY = 'vsp.web.autoLock'
@@ -23,7 +23,7 @@ const unb64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(
 
 const EMPTY: Snapshot = {
   phase: { name: 'signIn' }, email: '', remember: true, fingerprint: '', selectedVault: null, syncing: false, syncError: null,
-  vaults: [], items: [], generated: [], unlocked: false,
+  vaults: [], orgs: [], items: [], generated: [], unlocked: false,
 }
 
 class RemoteStore {
@@ -72,6 +72,7 @@ class RemoteStore {
   get syncError() { return this.snap.syncError }
   get items(): Item[] { return this.snap.items }
   get vaults(): VaultInfo[] { return this.vaultList }
+  get orgs(): OrgInfo[] { return this.snap.orgs }
   get generated(): GeneratedPassword[] { return this.snap.generated }
   get visibleItems() { return this.selectedVault ? this.items.filter((i) => i.vaultId === this.selectedVault) : this.items }
 
