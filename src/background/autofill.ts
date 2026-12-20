@@ -121,7 +121,8 @@ export async function ensureContent(tabId: number) {
 
 /**
  * Fills a login into one frame, after it confirms it's still on the origin the login was picked for. Remembers logins
- * with a one-time code for the code step, and sends the form if the user asked for that.
+ * with a one-time code for the code step, and sends the form if the user asked for that. A work vault's organisation
+ * hears that the login was used.
  */
 async function fillItem(f: { tabId: number; frameId: number; frameUrl: string }, item: Item, opts: { role?: FieldRole; only?: keyof FillValues; visibleOnly?: boolean } = {}) {
   const { autofill } = await getSettings()
@@ -132,6 +133,7 @@ async function fillItem(f: { tabId: number; frameId: number; frameUrl: string },
   const filled = await sendToFrame<number>(f.tabId, f.frameId, {
     type: 'fill', values, origin: siteOf(f.frameUrl)!.origin, submit: autofill.submitAfterFill, visibleOnly: !!opts.visibleOnly,
   })
+  if (filled) (await vault()).report('item.filled', item)
   if (filled && autofill.fillCodeStep && values.totp && opts.role !== 'totp' && !opts.only) {
     codeSteps.set(f.tabId, { url: f.frameUrl, itemId: item.id, at: Date.now() })
   }
@@ -271,6 +273,7 @@ export async function menuFill(msg: { token: string; itemId?: string; generated?
     menus.delete(m.token)
     touch()
     filled = await sendToFrame<number>(m.tabId, m.frameId, { type: 'fillDetails', values: detailValues(item.payload, m.roles ?? []), origin: siteOf(m.frameUrl)!.origin })
+    if (filled) s.report('item.filled', item)
   } else if (msg.passkey) {
     if (s.phase.name !== 'unlocked') throw new UserError('Unlock VaultSpec Pass first.', 'locked')
     const rp = m.passkey ? relyingParty(m.frameUrl, m.passkey.options.rpId) : null
@@ -280,6 +283,7 @@ export async function menuFill(msg: { token: string; itemId?: string; generated?
     const credential = await assertion(found, rp, m.passkey.options)
     const ok = await sendToFrame<boolean>(m.tabId, m.frameId, { type: 'passkey.answer', requestId: m.passkey.id, credential, origin: rp.origin })
     filled = ok ? 1 : 0
+    if (ok) s.report('item.filled', found.item)
   } else if (msg.generated) {
     if (s.phase.name === 'unlocked') void s.rememberGenerated(msg.generated)
     touch()

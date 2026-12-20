@@ -263,6 +263,7 @@ export async function promptAction(msg: { token: string; action: 'use' | 'save' 
     const found = passkeysFor(s.items, p.rp.rpId, allowList(p.options)).find((f) => refOf(f) === msg.ref)
     if (!found) throw new Error('That passkey isn’t in your vault any more.')
     finish(p, { result: 'credential', credential: await assertion(found, p.rp, p.options) })
+    s.report('item.filled', found.item)
     return { title: displayTitle(found.item.payload) }
   }
   if (msg.action === 'save' && p.kind === 'create') {
