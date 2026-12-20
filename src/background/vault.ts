@@ -8,6 +8,8 @@
  */
 import { PassStore } from '../../pass-fe/web/src/lib/store'
 import type { Item, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
+import { lockAfter } from '../../pass-fe/web/src/lib/recovery'
+import type { AppRules } from '../../pass-fe/web/src/lib/recovery'
 import { argon2Direct } from '../../pass-fe/web/src/crypto/argon2'
 import { ext } from '../shared/ext'
 import { getSettings } from '../shared/settings'
@@ -27,6 +29,8 @@ export interface Snapshot {
   vaults: PublicVault[]
   /** Organisations you're in: for grouping vaults and suggesting a work vault. */
   orgs: OrgInfo[]
+  /** What they ask the apps to do. */
+  rules: AppRules
   items: Item[]
   generated: PassStore['generated']
   unlocked: boolean
@@ -84,7 +88,7 @@ function onChange(s: PassStore) {
 async function tick() {
   const s = store
   if (!s || s.phase.name !== 'unlocked') return
-  const { autoLock } = await getSettings()
+  const autoLock = lockAfter((await getSettings()).autoLock, s.rules.autoLock)
   if (autoLock > 0 && Date.now() - lastUsed > autoLock * 60_000) {
     s.lock()
     return
@@ -98,7 +102,7 @@ export function snapshot(s: PassStore): Snapshot {
     phase: s.phase, email: s.email, remember: s.remember, fingerprint: s.fingerprint, selectedVault: s.selectedVault,
     syncing: s.syncing, syncError: s.syncError,
     vaults: s.vaults.map((v) => ({ ...v, key: [] })),
-    orgs: s.orgs, items: s.items, generated: s.generated, unlocked: s.phase.name === 'unlocked',
+    orgs: s.orgs, rules: s.rules, items: s.items, generated: s.generated, unlocked: s.phase.name === 'unlocked',
   }
 }
 

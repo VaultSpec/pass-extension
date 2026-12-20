@@ -4,6 +4,7 @@ import { Confirm, IconButton, Toggle } from '../../../pass-fe/web/src/ui/kit'
 import { useStore } from '../remoteStore'
 import { ext } from '../../shared/ext'
 import { AUTO_LOCK_CHOICES } from '../../shared/settings'
+import { lockAfter } from '../../../pass-fe/web/src/lib/recovery'
 import type { AutofillMode, Settings, SettingsPatch } from '../../shared/settings'
 import { applyTheme, ask } from '../theme'
 import type { PopupContext } from './Home'
@@ -11,10 +12,14 @@ import { DesktopSection } from './Desktop'
 
 const THEMES: [Settings['theme'], string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]
 
+/** The choices an organisation's policy leaves, and its own time. */
+const lockChoices = (most: number | null): [number, string][] => most == null ? AUTO_LOCK_CHOICES
+  : [...AUTO_LOCK_CHOICES.filter(([v]) => v > 0 && v < most), AUTO_LOCK_CHOICES.find(([v]) => v === most) ?? [most, `${most} min`]]
+
 export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | null; onChanged: () => void; onBack: () => void }) {
   const store = useStore()
   const [signingOut, setSigningOut] = useState(false)
-  const s = ctx?.settings
+  const s = ctx?.settings, most = store.rules.autoLock
   const set = async (patch: SettingsPatch) => { await ask({ type: 'settings.set', patch }).catch(() => {}); onChanged() }
   const inline = (on: boolean) => {
     if (on && !ctx?.allSites) {
@@ -117,9 +122,9 @@ export function SettingsView({ ctx, onChanged, onBack }: { ctx: PopupContext | n
           <div className="set-head"><h2>Security</h2></div>
           <div className="group">
             <div className="set-row">
-              <div className="set-text"><span className="set-title">Lock after</span><span className="set-desc">Without use. The vault always locks when the browser closes.</span></div>
-              <select className="select set-select" value={s.autoLock} onChange={(e) => void set({ autoLock: Number(e.target.value) })} aria-label="Lock after">
-                {AUTO_LOCK_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              <div className="set-text"><span className="set-title">Lock after</span><span className="set-desc">{most == null ? 'Without use.' : `Without use. Your organisation asks for ${most} minute${most === 1 ? '' : 's'} at most.`} The vault always locks when the browser closes.</span></div>
+              <select className="select set-select" value={lockAfter(s.autoLock, most)} onChange={(e) => void set({ autoLock: Number(e.target.value) })} aria-label="Lock after">
+                {lockChoices(most).map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select>
             </div>
           </div>

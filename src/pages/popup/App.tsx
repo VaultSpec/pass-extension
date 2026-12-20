@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { useStore } from '../remoteStore'
-import { Spinner, ToastProvider } from '../../../pass-fe/web/src/ui/kit'
+import { copyRules, Spinner, ToastProvider } from '../../../pass-fe/web/src/ui/kit'
 import { ApproveSignIn, RecoveryKit, SignIn, Unlock, VerifyCode } from '../../../pass-fe/web/src/screens/Auth'
 import { Home } from './Home'
 import { DesktopUnlock } from './Desktop'
@@ -9,6 +9,7 @@ import { DesktopUnlock } from './Desktop'
 export function App() {
   const store = useStore()
   const phase = store.phase
+  copyRules.clearAfter = store.rules.clearClipboard
   // Whether the popup opened locked: only then is Touch ID asked for without a click
   const openedLocked = useRef<boolean | null>(null)
   if (store.loaded && openedLocked.current === null) openedLocked.current = phase.name === 'unlock'

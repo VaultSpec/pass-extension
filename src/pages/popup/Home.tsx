@@ -23,6 +23,7 @@ import { ask } from '../theme'
 import { ScanView } from './Scan'
 import { SettingsView, WEB_APP } from './SettingsView'
 import { vaultGroups } from '../../../pass-fe/web/src/lib/orgs'
+import { withheldText } from '../../../pass-fe/web/src/lib/recovery'
 
 export interface PopupContext {
   tab: { id: number; windowId: number; url: string; title: string } | null
@@ -301,6 +302,9 @@ function AccountMenu({ ctx, compact, onView }: { ctx: PopupContext | null; compa
                 </button>
               ))}
             </Fragment>
+          ))}
+          {store.orgs.filter((o) => o.status === 'active' && o.withheld?.length).map((o) => (
+            <p key={o.id} className="menu-note">To open {o.name}’s vaults, {withheldText(o.withheld!)}.</p>
           ))}
           <hr />
           <button role="menuitem" onClick={pick(() => onView('generator'))}><Dices size={17} />Password generator</button>
