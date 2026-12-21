@@ -23,7 +23,7 @@ const unb64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(
 
 const EMPTY: Snapshot = {
   phase: { name: 'signIn' }, email: '', remember: true, fingerprint: '', selectedVault: null, syncing: false, syncError: null,
-  vaults: [], orgs: [], items: [], generated: [], unlocked: false,
+  vaults: [], orgs: [], rules: { autoLock: null, clearClipboard: null, secondPasswordLength: 10, noExport: [] }, items: [], generated: [], unlocked: false,
 }
 
 class RemoteStore {
@@ -73,6 +73,7 @@ class RemoteStore {
   get items(): Item[] { return this.snap.items }
   get vaults(): VaultInfo[] { return this.vaultList }
   get orgs(): OrgInfo[] { return this.snap.orgs }
+  get rules() { return this.snap.rules }
   get generated(): GeneratedPassword[] { return this.snap.generated }
   get visibleItems() { return this.selectedVault ? this.items.filter((i) => i.vaultId === this.selectedVault) : this.items }
 
@@ -93,6 +94,9 @@ class RemoteStore {
   verify(code: string) { return this.call<void>('verify', code) }
   finishSignUp() { return this.call<void>('finishSignUp') }
   unlock(password: string) { return this.call<void>('unlock', password) }
+  // Both need a code from an email, and this window closes when you go to read it
+  async recoverStart(_key: string): Promise<void> { throw new Failure('Use your recovery key at pass.vaultspec.me. Then unlock here with your new password.') }
+  async startAgain(): Promise<never> { throw new Failure('Start again at pass.vaultspec.me. It shows what you’d lose before anything happens.') }
   lock() { void this.call('lock') }
   signOut() { return this.call<void>('signOut') }
   switchAccount() { void this.call('switchAccount') }
