@@ -194,5 +194,8 @@ Things reviewers may ask about, with answers:
   with `scripting.registerContentScripts`) answers `navigator.credentials.create/get`. It holds nothing secret: the
   request goes to the background, which takes the origin from the frame itself, and nothing is saved or signed until
   the user picks it in VaultSpec Pass's prompt. "Use another device" hands the request back to the browser.
+- **Breach check**: when the user presses Check Now in Password Health, the popup asks Have I Been Pwned
+  (`api.pwnedpasswords.com`) about the first 5 characters of each password's SHA-1 hash and compares the answers on
+  the device. Passwords and whole hashes never leave it. It needs no host permission.
 - **Website icons**: the popup shows site icons from Google's favicon service for saved logins (the site's domain
   only), as the web app does.

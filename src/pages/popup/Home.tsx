@@ -5,7 +5,7 @@
  * app's screens.
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronsUpDown, Dices, Globe, Lock, Maximize2, PanelRight, Plus, ScanLine, Search, Settings as Gear, Star } from 'lucide-react'
+import { ArrowLeft, Check, ChevronsUpDown, Dices, Globe, HeartPulse, Lock, Maximize2, PanelRight, Plus, ScanLine, Search, Settings as Gear, Share2, Star } from 'lucide-react'
 import { displayTitle, matches, subtitle, TYPES, typeOf } from '../../../pass-fe/web/src/lib/items'
 import type { ItemType, Payload } from '../../../pass-fe/web/src/lib/items'
 import { Confirm, IconButton, Logo, useOutside, useToast } from '../../../pass-fe/web/src/ui/kit'
@@ -13,6 +13,8 @@ import { ItemIcon, VaultBadge } from '../../../pass-fe/web/src/ui/itemIcons'
 import { ItemDetail } from '../../../pass-fe/web/src/screens/ItemDetail'
 import { ItemEditor } from '../../../pass-fe/web/src/screens/ItemEditor'
 import { Generator } from '../../../pass-fe/web/src/screens/Generator'
+import { PasswordHealth } from '../../../pass-fe/web/src/screens/Health'
+import { Shared } from '../../../pass-fe/web/src/screens/Shared'
 import { NewItemModal } from '../../../pass-fe/web/src/screens/Vaults'
 import { useStore } from '../remoteStore'
 import type { Item } from '../remoteStore'
@@ -56,7 +58,10 @@ type Filter = 'suggested' | 'all' | 'favorites' | ItemType
 type View =
   | { name: 'items' }
   | { name: 'edit'; id: string | null; type: ItemType; prefill?: Partial<Payload> }
-  | { name: 'generator' | 'scan' | 'settings' }
+  | { name: Screen }
+
+/** What the account menu opens over the list. */
+type Screen = 'generator' | 'scan' | 'settings' | 'shared' | 'health'
 
 /** The side panel can be narrower than the two columns need; then the list and the item take turns. */
 const NARROW = '(max-width: 619px)'
@@ -126,6 +131,8 @@ export function Home() {
   const { sections, rows, types, pool } = useSections(filter, query, pageUrl)
   const item = selected ? store.items.find((i) => i.id === selected) ?? null : null
   const toList = () => { setView({ name: 'items' }); setOpened(false) }
+  /** An item from another screen: found whatever the list was showing. */
+  const show = (i: Item) => { setFilter('all'); setQuery(''); setSelected(i.id); setOpened(true); setView({ name: 'items' }) }
 
   // Like a desktop app, something is always selected while there is something to select
   useEffect(() => {
@@ -177,6 +184,14 @@ export function Home() {
       return (
         <div className="pop"><div className="pop-body">
           <Generator onMenu={toList} onSave={(p) => setView({ name: 'edit', id: null, type: 'login', prefill: { ...p, urls: pageUrl ? [siteOf(pageUrl)!.origin] : [] } })} />
+        </div><BackBar onBack={toList} /></div>
+      )
+    case 'shared':
+      return <div className="pop"><div className="pop-body"><Shared onMenu={toList} onOpen={show} /></div><BackBar onBack={toList} /></div>
+    case 'health':
+      return (
+        <div className="pop"><div className="pop-body">
+          <PasswordHealth onMenu={toList} onOpen={show} onChange={(i) => { show(i); setView({ name: 'edit', id: i.id, type: typeOf(i.payload) ?? 'login' }) }} />
         </div><BackBar onBack={toList} /></div>
       )
     case 'scan':
@@ -267,7 +282,7 @@ export function Home() {
 }
 
 /** The account, its vaults, and everything else the popup can do — the top-left menu. */
-function AccountMenu({ ctx, compact, onView }: { ctx: PopupContext | null; compact: boolean; onView: (name: 'generator' | 'scan' | 'settings') => void }) {
+function AccountMenu({ ctx, compact, onView }: { ctx: PopupContext | null; compact: boolean; onView: (name: Screen) => void }) {
   const store = useStore()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -312,6 +327,8 @@ function AccountMenu({ ctx, compact, onView }: { ctx: PopupContext | null; compa
           ))}
           <hr />
           <button role="menuitem" onClick={pick(() => onView('generator'))}><Dices size={17} />Password generator</button>
+          {store.hasShared ? <button role="menuitem" onClick={pick(() => onView('shared'))}><Share2 size={17} />Shared</button> : null}
+          <button role="menuitem" onClick={pick(() => onView('health'))}><HeartPulse size={17} />Password Health</button>
           <button role="menuitem" onClick={pick(() => onView('scan'))}><ScanLine size={17} />Scan QR code</button>
           {!isPanel && (hasSidePanel() || firefoxSidebar()) ? <button role="menuitem" onClick={pick(() => void openSidePanel(ctx))}><PanelRight size={17} />Open in side panel</button> : null}
           <button role="menuitem" onClick={pick(() => { void ext.tabs.create({ url: WEB_APP }); if (!isPanel) window.close() })}><Maximize2 size={17} />Open in a tab</button>

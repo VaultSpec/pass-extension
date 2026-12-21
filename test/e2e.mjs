@@ -1,7 +1,7 @@
 /**
  * End-to-end check in Chromium (Playwright) against the local test site and API stand-in (test/site/serve.mjs):
  * sign-in (emailed code, authenticator code, approval on the phone), the inline menu, filling, save and update
- * prompts, the sign-up password suggestion, QR scanning, code boxes, a cross-site frame, locking, and the desktop app
+ * prompts, the sign-up password suggestion, item links, password health, QR scanning, code boxes, a cross-site frame, locking, and the desktop app
  * connection (a stand-in native messaging host, test/desktop-host.ts, in a throwaway profile).
  *
  *   npm run e2e                     # builds dist/chrome-test, starts the test site, runs this
@@ -9,7 +9,7 @@
  */
 import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import assert from 'node:assert/strict'
@@ -243,6 +243,61 @@ try {
   await pop.waitForSelector('.gen-username')
   await shot(pop, '10-generator')
   ok('password, username and PIN modes')
+  await pop.close()
+
+  step('Share an item with a link, change it, stop it')
+  pop = await openPopup(ctx, sw, id)
+  await pop.click('button.account-btn')
+  assert.equal(await pop.locator('.account-menu button', { hasText: 'Shared' }).count(), 0, 'Shared waits until something is')
+  await pop.keyboard.press('Escape')
+  await pop.click('.search')
+  await pop.selectOption('.filter select', 'all')
+  await pop.locator('.list-row', { hasText: 'alice@test.dev' }).locator('button').first().click()
+  const creating = sw.evaluate(() => new Promise((done) => {
+    const real = self.fetch
+    self.fetch = (url, init) => { if (String(url).endsWith('/item-links') && init?.method === 'POST') { self.fetch = real; done(String(init.body)) } return real(url, init) }
+  }))
+  await pop.click('button[aria-label=Share]')
+  await pop.waitForSelector('text=Create Link')
+  await shot(pop, '12-share')
+  await pop.click('button:has-text("Create Link")')
+  const url = await pop.locator('input[aria-label=Link]').inputValue()
+  const sent = await creating, made = JSON.parse(sent)
+  assert.match(url, /^https:\/\/pass\.vaultspec\.me\/s\/[0-9a-f-]{36}#[\w-]{43}$/)
+  assert.ok(url.includes(made.id) && !sent.includes(url.split('#')[1]) && !sent.includes('Hunter2') && !sent.includes('alice'), 'only sealed data leaves')
+  assert.ok(Math.abs(new Date(made.expires_at) - Date.now() - 7 * 864e5) < 60_000, 'ends in 7 days')
+  await pop.click('.modal button:has-text("Done")')
+  ok('the link is made in the background, and its secret stays out of the request')
+  await fromMenu(pop, 'Shared')
+  await pop.waitForSelector('text=Not opened yet')
+  await shot(pop, '13-shared')
+  await pop.click('button[aria-label="Change how long it lasts"]')
+  await pop.click('.chip:has-text("2 weeks")')
+  await pop.click('.modal button:has-text("Save")')
+  await pop.waitForSelector('text=Ends in 14 days')
+  await pop.click('button[aria-label="Stop sharing"]')
+  await pop.click('.modal button:has-text("Stop Sharing")')
+  await pop.waitForSelector('text=Nothing shared')
+  ok('listed under Shared, changed to 14 days, then stopped')
+  await pop.close()
+
+  step('Password Health and the breach check')
+  pop = await openPopup(ctx, sw, id)
+  const leaked = createHash('sha1').update('Hunter2-Changed!').digest('hex').toUpperCase(), asked = []
+  // The extension's CSP still applies: a host it doesn't list fails before this answers
+  await pop.route('https://api.pwnedpasswords.com/**', (r) => {
+    asked.push(new URL(r.request().url()).pathname)
+    return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, body: `${leaked.slice(5)}:42\r\n` })
+  })
+  await fromMenu(pop, 'Password Health')
+  await pop.click('button:has-text("Check Now")')
+  await pop.waitForSelector('text=1 found in known data breaches')
+  await pop.waitForSelector('text=Found in a data breach')
+  assert.ok(asked.length && asked.every((p) => /^\/range\/[0-9A-F]{5}$/.test(p)), `asked ${asked}`)
+  await shot(pop, '14-health')
+  await pop.click('.shared-row button:has-text("Change")')
+  await pop.waitForSelector('.editor')
+  ok('finds the leaked password from 5 characters of its hash, and Change opens the editor')
   await pop.close()
 
   step('A form in a cross-site frame needs the user’s say-so')

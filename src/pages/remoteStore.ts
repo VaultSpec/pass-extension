@@ -6,13 +6,14 @@
  * generator screens work unchanged in the popup and side panel.
  */
 import { useSyncExternalStore } from 'react'
-import type { GeneratedPassword, Item, NewFile, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
+import type { GeneratedPassword, Item, ItemLink, NewFile, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
 import type { Attachment, Payload } from '../../pass-fe/web/src/lib/items'
 import type { StorageUsage } from '../../pass-fe/web/src/lib/api'
+import { isManager } from '../../pass-fe/web/src/lib/orgs'
 import type { Snapshot } from '../background/vault'
 import { ext } from '../shared/ext'
 
-export type { GeneratedPassword, Item, NewFile, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
+export type { GeneratedPassword, Item, ItemLink, NewFile, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
 export type Role = VaultInfo['role']
 
 export const AUTO_LOCK_KEY = 'vsp.web.autoLock'
@@ -23,7 +24,7 @@ const unb64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(
 
 const EMPTY: Snapshot = {
   phase: { name: 'signIn' }, email: '', remember: true, fingerprint: '', selectedVault: null, syncing: false, syncError: null,
-  vaults: [], orgs: [], rules: { autoLock: null, clearClipboard: null, secondPasswordLength: 10, noExport: [] }, items: [], generated: [], unlocked: false,
+  vaults: [], orgs: [], rules: { autoLock: null, clearClipboard: null, secondPasswordLength: 10, noExport: [] }, items: [], generated: [], links: [], sharedVaults: [], unlocked: false,
 }
 
 class RemoteStore {
@@ -75,6 +76,9 @@ class RemoteStore {
   get orgs(): OrgInfo[] { return this.snap.orgs }
   get rules() { return this.snap.rules }
   get generated(): GeneratedPassword[] { return this.snap.generated }
+  get links(): ItemLink[] { return this.snap.links }
+  get sharedVaults() { return this.snap.sharedVaults }
+  get hasShared() { return this.links.length > 0 || this.sharedVaults.length > 0 }
   get visibleItems() { return this.selectedVault ? this.items.filter((i) => i.vaultId === this.selectedVault) : this.items }
 
   vault(id: string) { return this.vaultList.find((v) => v.id === id) }
@@ -121,6 +125,21 @@ class RemoteStore {
     const { mime, data } = await this.call<{ mime: string; data: string }>('openFile', { id: item.id }, { id: file.id })
     return new Blob([unb64(data) as BlobPart], { type: mime || 'application/octet-stream' })
   }
+
+  // Links to one item. The background makes them, so their secrets are sealed there
+  loadShared() { return this.call<void>('loadShared') }
+  /** The web store's rule: editors, unless the item's organisation keeps items in. */
+  canShareItem(item: Item): boolean {
+    const v = this.vault(item.vaultId), org = v?.orgId ? this.orgs.find((o) => o.id === v.orgId) : null
+    return !!v?.canEdit && (!org || org.policies?.move_out !== 'admins' || isManager(org.role))
+  }
+  shareItem(item: Item, how: { once: boolean; expiresAt: Date; emails: string[]; codes: boolean }) {
+    return this.call<ItemLink>('shareItem', { id: item.id }, { ...how, expiresAt: how.expiresAt.toISOString() })
+  }
+  changeLink(id: string, how: { once: boolean; expiresAt: Date }) {
+    return this.call<void>('changeLink', id, { once: how.once, expiresAt: how.expiresAt.toISOString() })
+  }
+  revokeLink(id: string) { return this.call<void>('revokeLink', id) }
 
   /** Tells a work vault's organisation that a secret was shown or copied. Nothing waits for it. */
   report(what: 'item.viewed' | 'item.copied', item: Pick<Item, 'id'>) { void this.call('report', what, { id: item.id }).catch(() => {}) }

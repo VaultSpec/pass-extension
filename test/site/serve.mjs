@@ -103,6 +103,7 @@ const passAccounts = new Map() // email -> account
 const sessions = new Map() // token -> { email, refresh }
 const vaults = new Map() // id -> { owner, record }
 const items = new Map() // id -> record
+const links = new Map() // id -> { owner, record }
 let revision = 1
 
 function session(email) {
@@ -162,6 +163,19 @@ async function pass(method, route, body, res, req) {
   if (item && method === 'DELETE') {
     items.delete(item[2]); ++revision
     return send(res, 204)
+  }
+  if (method === 'GET' && route === '/shared') return send(res, 200, { links: [...links.values()].filter((l) => l.by === me.user_id).map((l) => l.record), vaults: [] })
+  if (method === 'POST' && route === '/item-links') {
+    const { id, vault_id, item_id, owner, once, emails, expires_at } = body
+    if (vaults.get(vault_id)?.owner !== me.user_id || !items.has(item_id)) return fail(404, 'not_found', 'No such item')
+    const record = { id, vault_id, item_id, owner, once, emails, views: 0, viewed_at: null, created_at: new Date().toISOString(), expires_at, status: 'active' }
+    links.set(id, { by: me.user_id, record })
+    return send(res, 200, record)
+  }
+  const link = /^\/item-links\/([^/?]+)$/.exec(route)
+  if (link && links.get(link[1])?.by === me.user_id) {
+    if (method === 'PATCH') return send(res, 200, Object.assign(links.get(link[1]).record, { once: body.once, expires_at: body.expires_at }))
+    if (method === 'DELETE') { links.delete(link[1]); return send(res, 204) }
   }
   if (method === 'GET' && route === '/attachments/usage') return send(res, 200, { used: 0, limit: 1 << 30, max_file_size: 25 << 20 })
   if (method === 'GET' && route === '/auth/sessions') return send(res, 200, [])
