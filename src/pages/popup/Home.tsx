@@ -25,7 +25,7 @@ import { ask } from '../theme'
 import { ScanView } from './Scan'
 import { SettingsView, WEB_APP } from './SettingsView'
 import { vaultGroups } from '../../../pass-fe/web/src/lib/orgs'
-import { isReadOnly } from '../../../pass-fe/web/src/lib/billing'
+import { isReadOnly, longDate } from '../../../pass-fe/web/src/lib/billing'
 import { withheldText } from '../../../pass-fe/web/src/lib/recovery'
 
 export interface PopupContext {
@@ -324,6 +324,9 @@ function AccountMenu({ ctx, compact, onView }: { ctx: PopupContext | null; compa
           ))}
           {store.orgs.filter(isReadOnly).map((o) => (
             <p key={o.id} className="menu-note">{o.name}’s vaults are read-only until its plan is paid for. You can still open, copy and fill everything.</p>
+          ))}
+          {store.orgs.filter((o) => o.status === 'active' && o.delete_at).map((o) => (
+            <p key={o.id} className="menu-note" role="status">{o.name} will be deleted on {longDate(o.delete_at!)}, with all its work vaults. Copy anything you need before then.</p>
           ))}
           <hr />
           <button role="menuitem" onClick={pick(() => onView('generator'))}><Dices size={17} />Password generator</button>
