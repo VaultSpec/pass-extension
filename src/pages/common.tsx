@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { formatCode, parseTotp, totpCode, totpRemaining } from '../../pass-fe/web/src/lib/items'
 import type { Payload } from '../../pass-fe/web/src/lib/items'
-import { ItemIcon } from '../../pass-fe/web/src/ui/kit'
+import { ItemIcon } from '../../pass-fe/web/src/ui/itemIcons'
 import type { OtpAccount } from '../shared/otpauth'
 
 export interface LoginChoice { id: string; title: string; username: string; hasTotp: boolean; icon: Payload; note?: string }
