@@ -16,6 +16,7 @@ import {
   assertionAuthData, attestationObject, b64url, clientDataJSON, newKey, registrationAuthData, sha256, sign, spki, unb64url, ES256,
 } from '../shared/webauthn'
 import { touch, vault } from './vault'
+import { vaultChoices, workVault } from '../shared/workVaults'
 
 type Sender = chrome.runtime.MessageSender
 type Json = Record<string, unknown>
@@ -245,7 +246,8 @@ export async function promptState(token: unknown, sender: Sender) {
     kind: 'passkey' as const, mode: p.kind, unlocked, rpId: p.rp.rpId, rpName,
     userName, logins: choices, suggested: likely?.id ?? null,
     passkeys: unlocked && p.kind === 'get' ? passkeysFor(s.items, p.rp.rpId, allowList(p.options)).map((f) => passkeySummary(f, s.vault(f.item.vaultId)?.name)) : [],
-    vaults: unlocked ? s.vaults.filter((v) => v.canEdit).map((v) => ({ id: v.id, name: v.name })) : [],
+    vaults: unlocked ? vaultChoices(s) : [],
+    work: unlocked && p.kind === 'create' ? workVault(s, p.rp.rpId, userName) : null,
     selectedVault: s.selectedVault,
   }
 }

@@ -24,6 +24,7 @@ import { touch, vault } from './vault'
 import type { DetailRole } from '../content/details'
 import { detailSummary, detailValues, DETAIL_TYPES, suggests } from './details'
 import { assertion, passkeysFor, passkeySummary, refOf, relyingParty } from './passkeys'
+import { vaultChoices, workVault } from '../shared/workVaults'
 
 export class UserError extends Error {
   constructor(message: string, public code = 'error') { super(message) }
@@ -388,10 +389,11 @@ export async function promptState(t: unknown, sender: Sender) {
   const p = promptFor(t, sender)
   const s = await vault()
   const unlocked = s.phase.name === 'unlocked'
-  const vaults = unlocked ? s.vaults.filter((v) => v.canEdit).map((v) => ({ id: v.id, name: v.name })) : []
+  const vaults = unlocked ? vaultChoices(s) : []
   if (p.kind === 'save') {
     const pending = await pendingSaveFor(p.tabId)
-    return { kind: 'save' as const, unlocked, pending, vaults }
+    const login = saves.get(p.tabId)
+    return { kind: 'save' as const, unlocked, pending, vaults, work: unlocked && pending && login ? workVault(s, login.frameUrl, login.username) : null }
   }
   const logins = unlocked ? loginsFor(s.items, p.pageUrl).map((i) => summary(i, s.vault(i.vaultId)?.name)) : []
   return { kind: 'scan' as const, unlocked, host: displayHost(p.pageUrl), result: p.result, logins, vaults }
