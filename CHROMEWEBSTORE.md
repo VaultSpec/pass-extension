@@ -79,11 +79,17 @@ Search your vault, see this site's logins first, copy live codes, edit items, an
 Only the right site
 Logins are matched to the real website, so a login for your bank is never offered on a look-alike domain. Plain http pages get a warning.
 
+Share one item safely
+Send a login, card or note with a link that opens once, or for up to 90 days. Let anyone with the link open it, or only the people you name, and stop it whenever you like.
+
+Fix weak passwords
+Password Health shows which passwords are weak or reused, and checks for ones found in known data breaches when you ask it to.
+
 Private by design
 Your vault is encrypted on your device before anything is synced, so VaultSpec can't read your passwords, codes or even which sites you've saved. While unlocked, your vault lives only in the extension's memory. It locks itself after 15 minutes of no use, or whenever you choose. No ads, no analytics, no tracking.
 
 One account everywhere
-Use the same VaultSpec account as VaultSpec Pass on iPhone, iPad, Mac, Android and the web.
+Use the same VaultSpec account as VaultSpec Pass on iPhone, iPad, Mac, Windows, Linux, Android and the web.
 
 Your choice of access
 Out of the box, VaultSpec Pass only touches the tab you open it on. Turn on access to all sites in Settings for AutoFill in every sign-in field, and turn it off whenever you like.
@@ -142,7 +148,7 @@ password key) is packaged too.
 
 | Category | Tick? | Why |
 |---|---|---|
-| Personally identifiable information | **Yes** | The account email address, sent to VaultSpec to sign in. |
+| Personally identifiable information | **Yes** | The account email address, sent to VaultSpec to sign in, and the email addresses of people the user limits a shared link to. |
 | Health information | No | |
 | Financial and payment information | No | Items such as cards are encrypted on the device; VaultSpec can't read them. |
 | Authentication information | **Yes** | The user's account sign-in, and the passwords and codes they save, which are encrypted on the device before syncing. |
@@ -179,6 +185,7 @@ single purpose; not used to determine creditworthiness or for lending.
 | 1.1.0 | 2026-12-05 | Passkeys on websites (save, sign in, in the username field; same format as the apps); fill cards, identities, Aadhaar and PAN into checkout, address and KYC forms | Packaged |
 | 1.2.0 | 2026-12-07 | A wider, two-column popup: the account and vault menu, search and New item on top; Suggestions, All items, Favorites or one kind of item and the list on the left; the chosen item with Autofill on the right | Packaged |
 | 1.3.0 | 2026-12-09 | Appearance setting (System, Light, Dark); save a passkey to one of the site's logins, or a new login | Packaged |
+| 1.4.0 | 2026-12-21 | Share an item with a link, and change or stop links under Shared; Password Health with a breach check the user starts; new item, card and bank icons; other sites' icons come from the site itself instead of Google | Not packaged yet |
 
 ## Review notes
 
@@ -197,5 +204,9 @@ Things reviewers may ask about, with answers:
 - **Breach check**: when the user presses Check Now in Password Health, the popup asks Have I Been Pwned
   (`api.pwnedpasswords.com`) about the first 5 characters of each password's SHA-1 hash and compares the answers on
   the device. Passwords and whole hashes never leave it. It needs no host permission.
-- **Website icons**: the popup shows site icons from Google's favicon service for saved logins (the site's domain
-  only), as the web app does.
+- **Website icons** (`img-src https:` in the CSP): for a saved login with no built-in logo, the extension loads
+  `/apple-touch-icon.png` or `/favicon.ico` from that login's own website, without a referrer. No icon service or other
+  third party is involved, and nothing from the vault is sent. Versions up to 1.3.0 used Google's favicon service.
+- **Sharing an item**: the user can make a link to a copy of one item. The copy is encrypted in the extension and the
+  key is only in the link, so VaultSpec can't read it. If the user limits the link to certain people, their email
+  addresses are sent to VaultSpec, which emails them a code to open it.

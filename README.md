@@ -69,7 +69,8 @@ not copies.
   a fresh nonce), so nothing else on the computer can read it. The app never gets anything from the extension.
 - **Strict CSP** on every extension page: scripts from the extension only (plus WebAssembly for Argon2), network
   access only to the VaultSpec APIs, the encrypted-file store and Have I Been Pwned (the breach check, which sends the
-  first 5 characters of a password's hash), no plugins, no inline scripts.
+  first 5 characters of a password's hash), images from HTTPS sites (a login's icon comes from its own site), no
+  plugins, no inline scripts.
 
 ## Permissions
 
