@@ -102,7 +102,7 @@ const csp = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   `connect-src 'self' ${origin(PASS_API)} ${origin(CLOUD_API)} ${ATTACHMENTS} ${BREACHES}`,
-  "img-src 'self' data: blob: https://www.google.com https://*.gstatic.com",
+  "img-src 'self' data: blob: https:",   // a login's icon comes from its own site
   "style-src 'self' 'unsafe-inline'",
   "object-src 'none'",
   "base-uri 'none'",
