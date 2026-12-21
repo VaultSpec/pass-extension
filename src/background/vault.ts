@@ -161,6 +161,12 @@ export async function call(method: string, args: unknown[]): Promise<unknown> {
       const removedFiles = (current?.payload.attachments ?? []).filter((a) => (removed ?? []).some((r) => (r as { id?: string }).id === a.id))
       return s.save(payload, current, vaultId, (files ?? []).map((f) => ({ ...f, data: unb64(f.data) })), removedFiles)
     }
+    case 'report': {
+      // Filling is reported by the background itself, which does it
+      const what = str(0)
+      if (what !== 'item.viewed' && what !== 'item.copied') throw new Error(`Unknown action ${what}`)
+      return s.report(what, item(args[1]))
+    }
     case 'openFile': {
       const it = item(args[0])
       const file = it.payload.attachments?.find((a) => a.id === (args[1] as { id?: string } | null)?.id)

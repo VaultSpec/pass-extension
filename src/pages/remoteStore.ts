@@ -122,6 +122,9 @@ class RemoteStore {
     return new Blob([unb64(data) as BlobPart], { type: mime || 'application/octet-stream' })
   }
 
+  /** Tells a work vault's organisation that a secret was shown or copied. Nothing waits for it. */
+  report(what: 'item.viewed' | 'item.copied', item: Pick<Item, 'id'>) { void this.call('report', what, { id: item.id }).catch(() => {}) }
+
   // Generator history
   rememberGenerated(value: string) { return this.call<void>('rememberGenerated', value) }
   forgetGenerated(id?: string) { return this.call<void>('forgetGenerated', id ?? null) }
