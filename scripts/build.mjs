@@ -24,6 +24,8 @@ const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 const PASS_API = process.env.PASS_API ?? 'https://pass-api.vaultspec.in'
 const CLOUD_API = process.env.CLOUD_API ?? 'https://api.vaultspec.in/v1'
 const ATTACHMENTS = 'https://*.t3.storageapi.dev'
+/** Password Health's breach check, when the user starts it: the first 5 characters of a hash, never a password. */
+const BREACHES = 'https://api.pwnedpasswords.com'
 const targets = process.argv.slice(2).filter((a) => !a.startsWith('-'))
 const browsers = targets.length ? targets : ['chrome', 'firefox', 'safari']
 
@@ -33,6 +35,18 @@ const define = {
   'process.env.NODE_ENV': JSON.stringify('production'),
 }
 const dedupe = ['@noble/hashes', '@noble/curves', '@noble/post-quantum', 'hash-wasm', 'jsqr', 'react', 'react-dom', 'lucide-react', 'fflate', 'uqr']
+
+/** Who can open a vault is managed on the web, like the account's other settings (src/pages/popup/Sharing.tsx). */
+const webSharing = {
+  name: 'vaultspec-web-sharing',
+  enforce: 'pre',
+  async resolveId(source, importer, options) {
+    if (!importer) return null
+    const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
+    if (resolved && path.resolve(resolved.id) === path.join(web, 'screens/Sharing.tsx')) return path.join(root, 'src/pages/popup/Sharing.tsx')
+    return null
+  },
+}
 
 /** In extension pages, the web screens' store is the background's, reached by messages (src/pages/remoteStore.ts). */
 const remoteStore = {
@@ -64,7 +78,7 @@ await rm(out, { recursive: true, force: true })
 
 await build({
   ...common,
-  plugins: [remoteStore, directKdf, react()],
+  plugins: [remoteStore, webSharing, directKdf, react()],
   base: './',
   build: {
     outDir: out, emptyOutDir: true, target: 'es2022', sourcemap: false, modulePreload: false,
@@ -87,7 +101,7 @@ const origin = (u) => new URL(u).origin
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
-  `connect-src 'self' ${origin(PASS_API)} ${origin(CLOUD_API)} ${ATTACHMENTS}`,
+  `connect-src 'self' ${origin(PASS_API)} ${origin(CLOUD_API)} ${ATTACHMENTS} ${BREACHES}`,
   "img-src 'self' data: blob: https://www.google.com https://*.gstatic.com",
   "style-src 'self' 'unsafe-inline'",
   "object-src 'none'",

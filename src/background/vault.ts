@@ -7,7 +7,7 @@
  * every time the browser idles the service worker; locked, it's allowed to stop.
  */
 import { PassStore } from '../../pass-fe/web/src/lib/store'
-import type { Item, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
+import type { Item, ItemLink, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
 import { lockAfter } from '../../pass-fe/web/src/lib/recovery'
 import type { AppRules } from '../../pass-fe/web/src/lib/recovery'
 import { argon2Direct } from '../../pass-fe/web/src/crypto/argon2'
@@ -33,6 +33,9 @@ export interface Snapshot {
   rules: AppRules
   items: Item[]
   generated: PassStore['generated']
+  /** Your links to items, and the vaults others can open too. */
+  links: ItemLink[]
+  sharedVaults: PassStore['sharedVaults']
   unlocked: boolean
 }
 
@@ -102,7 +105,8 @@ export function snapshot(s: PassStore): Snapshot {
     phase: s.phase, email: s.email, remember: s.remember, fingerprint: s.fingerprint, selectedVault: s.selectedVault,
     syncing: s.syncing, syncError: s.syncError,
     vaults: s.vaults.map((v) => ({ ...v, key: [] })),
-    orgs: s.orgs, rules: s.rules, items: s.items, generated: s.generated, unlocked: s.phase.name === 'unlocked',
+    orgs: s.orgs, rules: s.rules, items: s.items, generated: s.generated,
+    links: s.links, sharedVaults: s.sharedVaults, unlocked: s.phase.name === 'unlocked',
   }
 }
 
@@ -128,6 +132,13 @@ export async function call(method: string, args: unknown[]): Promise<unknown> {
     return found
   }
   const str = (i: number) => String(args[i] ?? '')
+  /** When a link ends. Dates cross to here as text. */
+  const lasting = (x: unknown) => {
+    const { once, expiresAt } = (x ?? {}) as { once?: unknown; expiresAt?: unknown }
+    const end = new Date(String(expiresAt))
+    if (Number.isNaN(end.getTime())) throw new Error('Choose how long the link lasts.')
+    return { once: once === true, expiresAt: end }
+  }
   switch (method) {
     case 'signIn': return s.signIn(str(0), str(1))
     case 'createCloudAccount': return s.createCloudAccount(str(0), str(1))
@@ -161,6 +172,15 @@ export async function call(method: string, args: unknown[]): Promise<unknown> {
       const removedFiles = (current?.payload.attachments ?? []).filter((a) => (removed ?? []).some((r) => (r as { id?: string }).id === a.id))
       return s.save(payload, current, vaultId, (files ?? []).map((f) => ({ ...f, data: unb64(f.data) })), removedFiles)
     }
+    case 'loadShared': return s.loadShared()
+    case 'shareItem': {
+      const it = item(args[0]), { emails, codes } = (args[1] ?? {}) as { emails?: unknown; codes?: unknown }
+      if (!s.canShareItem(it)) throw new Error('You can’t share this item.')
+      if (!Array.isArray(emails)) throw new Error('Choose who can open the link.')
+      return s.shareItem(it, { ...lasting(args[1]), emails: emails.map(String), codes: codes === true })
+    }
+    case 'changeLink': return s.changeLink(str(0), lasting(args[1]))
+    case 'revokeLink': return s.revokeLink(str(0))
     case 'report': {
       // Filling is reported by the background itself, which does it
       const what = str(0)

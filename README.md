@@ -28,6 +28,10 @@ not copies.
 - **VaultSpec Pass for Mac** (Settings): connect the extension to the Mac app to unlock with Touch ID or the Mac
   password, and lock when the app locks. Pairing shows the same code in both. See
   [docs/desktop-app.md](docs/desktop-app.md); Windows and Linux apps would use the same connection.
+- **Share an item** with a link (from the item): view once, 7, 14 or 21 days, or a date you choose; for anyone with
+  the link or named people. **Shared** in the account menu changes or stops links. Who can open a whole vault is
+  managed on the web.
+- **Password Health** (account menu): weak and reused passwords, and a breach check you start yourself.
 - **Account settings and the full page** open the web app (pass.vaultspec.me). The popup's Settings keep only the
   extension's own options.
 - **Save and update**: after you sign in or sign up with a password the vault doesn't have, a prompt offers to save
@@ -64,7 +68,8 @@ not copies.
   there. It hands over the account key sealed to the extension's own pairing key (X-Wing, bound to the account and
   a fresh nonce), so nothing else on the computer can read it. The app never gets anything from the extension.
 - **Strict CSP** on every extension page: scripts from the extension only (plus WebAssembly for Argon2), network
-  access only to the VaultSpec APIs and the encrypted-file store, no plugins, no inline scripts.
+  access only to the VaultSpec APIs, the encrypted-file store and Have I Been Pwned (the breach check, which sends the
+  first 5 characters of a password's hash), no plugins, no inline scripts.
 
 ## Permissions
 
