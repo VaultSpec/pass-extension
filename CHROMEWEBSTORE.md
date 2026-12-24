@@ -58,6 +58,9 @@ When a site offers a passkey, save it in VaultSpec Pass. Sign in with it here, a
 Cards, addresses, Aadhaar and PAN
 Checkout, address and KYC forms fill from your vault: card number, expiry and security code, your name, email, phone and address, and Indian Aadhaar and PAN numbers, with the name and date of birth next to them.
 
+SSH keys for your servers
+Adding an SSH key to a server or code host? Click the key box and fill the public key of one you've saved, or make a new Ed25519 key right there. It's saved in your vault with its private key, which never goes into the page.
+
 Make AutoFill work your way
 • Show suggestions: click a field and choose a login (the default).
 • Fill on click: if the site has just one login, clicking the field fills it straight away.
@@ -89,7 +92,7 @@ Private by design
 Your vault is encrypted on your device before anything is synced, so VaultSpec can't read your passwords, codes or even which sites you've saved. While unlocked, your vault lives only in the extension's memory. It locks itself after 15 minutes of no use, or whenever you choose. No ads, no analytics, no tracking.
 
 One account everywhere
-Use the same VaultSpec account as VaultSpec Pass on iPhone, iPad, Mac, Windows, Linux, Android and the web.
+Use the same VaultSpec account as VaultSpec Pass on iPhone, iPad, Mac, Windows, Linux, Android and the web. Sign in with your VaultSpec username, or the email you signed up with before. Your password never leaves your device, not even to sign in.
 
 Your choice of access
 Out of the box, VaultSpec Pass only touches the tab you open it on. Turn on access to all sites in Settings for AutoFill in every sign-in field, and turn it off whenever you like.
@@ -148,7 +151,7 @@ password key) is packaged too.
 
 | Category | Tick? | Why |
 |---|---|---|
-| Personally identifiable information | **Yes** | The account email address, sent to VaultSpec to sign in, and the email addresses of people the user limits a shared link to. |
+| Personally identifiable information | **Yes** | The account's username or email address, sent to VaultSpec to sign in, and the email addresses of people the user limits a shared link to. |
 | Health information | No | |
 | Financial and payment information | No | Items such as cards are encrypted on the device; VaultSpec can't read them. |
 | Authentication information | **Yes** | The user's account sign-in, and the passwords and codes they save, which are encrypted on the device before syncing. |
@@ -185,7 +188,8 @@ single purpose; not used to determine creditworthiness or for lending.
 | 1.1.0 | 2026-12-05 | Passkeys on websites (save, sign in, in the username field; same format as the apps); fill cards, identities, Aadhaar and PAN into checkout, address and KYC forms | Packaged |
 | 1.2.0 | 2026-12-07 | A wider, two-column popup: the account and vault menu, search and New item on top; Suggestions, All items, Favorites or one kind of item and the list on the left; the chosen item with Autofill on the right | Packaged |
 | 1.3.0 | 2026-12-09 | Appearance setting (System, Light, Dark); save a passkey to one of the site's logins, or a new login | Packaged |
-| 1.4.0 | 2026-12-21 | Share an item with a link, and change or stop links under Shared; Password Health with a breach check the user starts; new item, card and bank icons; other sites' icons come from the site itself instead of Google | Not packaged yet |
+| 1.4.0 | 2026-12-21 | Share an item with a link, and change or stop links under Shared; Password Health with a breach check the user starts; new item, card and bank icons; other sites' icons come from the site itself instead of Google | Never packaged: ships in 1.5.0 |
+| 1.5.0 | 2026-12-24 | VaultSpec accounts version 2: sign up with a username, sign in with a username, address or email without the password leaving the device (OPAQUE), one recovery key for the account and the vault, older accounts moved over at their next sign-in; fill an SSH public key, or make a new Ed25519 key, in a site's "add SSH key" box; plus everything in 1.4.0 | Not packaged yet |
 
 ## Review notes
 
@@ -193,8 +197,9 @@ Things reviewers may ask about, with answers:
 
 - **Optional access to all sites**: it isn't asked for at install. It's requested only when the user turns on the
   in-field menu, and the extension works without it.
-- **`wasm-unsafe-eval` in the CSP**: it allows packaged WebAssembly (Argon2id, for deriving the password key). No
-  code is loaded from anywhere.
+- **`wasm-unsafe-eval` in the CSP**: it allows packaged WebAssembly: Argon2id, for deriving the password key, and
+  OPAQUE (`@serenity-kit/opaque`), the sign-in where the password never leaves the device. No code is loaded from
+  anywhere.
 - **Native messaging**: optional, requested on the user's click in Settings, and used only to talk to VaultSpec Pass
   for Mac (host `me.vaultspec.pass`), which the user installs separately. The extension works fully without it.
 - **Passkeys**: with access to all sites, a script in the page's own world (`webauthn.js`, packaged, registered
@@ -210,3 +215,8 @@ Things reviewers may ask about, with answers:
 - **Sharing an item**: the user can make a link to a copy of one item. The copy is encrypted in the extension and the
   key is only in the link, so VaultSpec can't read it. If the user limits the link to certain people, their email
   addresses are sent to VaultSpec, which emails them a code to open it.
+- **VaultSpec accounts version 2** (1.5.0): sign-in uses OPAQUE against `api.vaultspec.in/v2`, already covered by the
+  host permission, so the account password is never sent. New accounts get their keys and a recovery key on the
+  device. An older account signs in the old way once (emailed or authenticator code) and is moved over then.
+- **SSH keys** (1.5.0): only an SSH key's public half is ever filled into a page. A new key is made in the extension
+  and saved to the vault with its private key, which stays there.
