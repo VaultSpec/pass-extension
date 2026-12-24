@@ -9,8 +9,11 @@ not copies.
 
 ## What it does
 
-- **Sign in and unlock** with your VaultSpec account, the same flow as the web app: emailed code, authenticator code
-  or recovery code, or approval in VaultSpec Authenticator on your phone.
+- **Sign in and unlock** with your VaultSpec account, the same flow as the web app. Version 2 accounts sign in with a
+  username, address or email and the password alone (OPAQUE: it never leaves the device), plus an authenticator or
+  recovery code when two-step sign-in is on; new accounts are made with a username and get one recovery key. Older
+  accounts sign in the old way once (emailed or authenticator code, or approval in VaultSpec Authenticator) and move
+  over then.
 - **Popup and side panel** (Chrome side panel, Firefox sidebar): search, logins for the current site first, item
   details with copy buttons and live one-time codes, the editor, the generator (password, username and PIN), lock.
 - **AutoFill in fields**: the VaultSpec icon appears in sign-in, sign-up and one-time-code fields. Click it (or the
@@ -32,6 +35,8 @@ not copies.
   the link or named people. **Shared** in the account menu changes or stops links. Who can open a whole vault is
   managed on the web.
 - **Password Health** (account menu): weak and reused passwords, and a breach check you start yourself.
+- **SSH keys**: in a site's "add SSH key" box, the menu fills the public key of a saved SSH key, or makes a new
+  Ed25519 key and saves it with its private key. Only the public key is ever filled.
 - **Account settings and the full page** open the web app (pass.vaultspec.me). The popup's Settings keep only the
   extension's own options.
 - **Save and update**: after you sign in or sign up with a password the vault doesn't have, a prompt offers to save
