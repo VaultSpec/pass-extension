@@ -6,14 +6,17 @@
  *   node test/site/serve.mjs            # http://localhost:4321
  *   PASS_API=http://localhost:4321/pass CLOUD_API=http://localhost:4321/cloud/v1 npm run build
  *
- * Test accounts (password "correct horse battery staple" for all; sign-in codes are printed here):
+ * Test accounts (password "correct horse battery staple" for all; sign-in codes are printed here). They start as
+ * version 1 accounts; signing in to a version 2 app moves them over (VaultSpec accounts version 2, below):
  *   code@test.dev     emailed code: 123456
- *   totp@test.dev     authenticator code for secret JBSWY3DPEHPK3PXP
+ *   totp@test.dev     authenticator code for secret JBSWY3DPEHPK3PXP (asked for again after the move, as two-step sign-in)
  *   approve@test.dev  approval on the phone; this server approves it after a few seconds
+ * New accounts are made with a username (name@vaultspecmail.com and name@vaultspec.me), as on the live Cloud.
  * Pages: /login.html, /login-2fa.html (then /code.html), /signup.html, /2fa-setup.html (QR), /otp.html (code boxes), /framed.html (cross-site frame)
  */
 import { createServer } from 'node:http'
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
+import * as opaque from '@serenity-kit/opaque'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderSVG } from 'uqr'
@@ -42,9 +45,9 @@ function totp(secret, t = Date.now()) {
 
 // ─── Stand-in VaultSpec Cloud ───
 const cloudUsers = new Map([
-  ['code@test.dev', { password: PASSWORD, mode: 'code' }],
-  ['totp@test.dev', { password: PASSWORD, mode: 'totp' }],
-  ['approve@test.dev', { password: PASSWORD, mode: 'approve' }],
+  ['code@test.dev', { id: randomUUID(), password: PASSWORD, mode: 'code' }],
+  ['totp@test.dev', { id: randomUUID(), password: PASSWORD, mode: 'totp' }],
+  ['approve@test.dev', { id: randomUUID(), password: PASSWORD, mode: 'approve' }],
 ])
 const cloudTokens = new Map() // token -> email
 const approvals = new Map() // id -> { email, pollToken, polls }
@@ -55,10 +58,10 @@ function cloudTokensFor(email) {
   return { email, accessToken, refreshToken }
 }
 
-async function cloud(method, route, body, res) {
+async function cloud(method, route, body, res, req) {
   const fail = (status, error, message) => send(res, status, { error, message })
   if (method === 'POST' && route === '/auth/register') {
-    if (!cloudUsers.has(body.email)) cloudUsers.set(body.email, { password: body.password, mode: 'code' })
+    if (!cloudUsers.has(body.email)) cloudUsers.set(body.email, { id: randomUUID(), password: body.password, mode: 'code' })
     console.log(`[cloud] code for ${body.email}: 123456`)
     return send(res, 202, {})
   }
@@ -94,6 +97,139 @@ async function cloud(method, route, body, res) {
     if (!email) return fail(401, 'unauthorized', 'Sign in again')
     cloudTokens.delete(body.refreshToken)
     return send(res, 200, cloudTokensFor(email))
+  }
+  if (method === 'GET' && route === '/account') {
+    const email = cloudTokens.get(bearer(req))
+    if (!email) return fail(401, 'unauthorized', 'Sign in again')
+    const v2 = v2ByKey(email)
+    return send(res, 200, { id: v2?.id ?? cloudUsers.get(email)?.id, email })
+  }
+  return fail(404, 'not_found', 'No such call')
+}
+
+const bearer = (req) => (req.headers.authorization ?? '').replace(/^Bearer /, '')
+
+// ─── Stand-in VaultSpec accounts, version 2 (spec/account.md §11): OPAQUE, usernames, sealed keys ───
+// Like the live Cloud: a version 1 account keeps its old password check (code@, totp@ and approve@ above) until it
+// upgrades; an account made here has no old password at all, so /v1/auth/login doesn't know it.
+await opaque.ready
+const serverSetup = opaque.server.createSetup()
+const DOMAINS = ['vaultspecmail.com', 'vaultspec.me']
+const accountsV2 = new Map() // id -> account (with its OPAQUE record and sealed slots)
+const logins = new Map() // loginId -> { account, state, finished }
+const reauths = new Set()
+const canonical = (name) => name.trim().toLowerCase().replace(/@(vaultspecmail\.com|vaultspec\.me)$/, '')
+/** The account a sign-in name means: a username, one of its addresses, or an upgraded account's outside email. */
+const v2ByName = (name) => {
+  const n = name.trim().toLowerCase()
+  return [...accountsV2.values()].find((a) => a.email === n || (a.username && (a.username === canonical(n) && (!n.includes('@') || DOMAINS.some((d) => n.endsWith(`@${d}`))))))
+}
+/** Cloud tokens name an account by its key: the outside email for an upgraded account, else the main address. */
+const keyOf = (a) => a.email ?? `${a.username}@${a.domain}`
+const v2ByKey = (key) => [...accountsV2.values()].find((a) => keyOf(a) === key)
+const publicAccount = (a) => ({
+  id: a.id, version: 2, username: a.username,
+  addresses: a.username ? DOMAINS.map((d, i) => ({ id: `${a.id}-${i}`, address: `${a.username}@${d}`, active: true, main: d === a.domain })) : [],
+  recoveryEmail: a.email ? { address: a.email, verified: true } : null,
+  passwordSlot: a.passwordSlot, identityPublic: a.identityPublic, identityPrivate: a.identityPrivate, productKeys: a.productKeys,
+  twoFactor: { totp: a.mode === 'totp', recoveryCodesLeft: 0, approvers: 0 },
+})
+const signedInV2 = (a) => ({ status: 'signed_in', ...cloudTokensFor(keyOf(a)), account: publicAccount(a) })
+const keys = (body) => ({
+  passwordSlot: body.passwordSlot, recoverySlot: body.recoverySlot, recoveryAuthKey: body.recoveryAuthKey,
+  identityPublic: body.identityPublic, identityPrivate: body.identityPrivate, productKeys: {},
+})
+const NAME = /^[a-z0-9](?:[a-z0-9]|[._-](?=[a-z0-9])){2,31}$/
+
+async function accountV2(method, route, body, res, req) {
+  const fail = (status, error, message) => send(res, status, { error, message })
+  const name = /^\/names\/([^/]+)$/.exec(route)
+  if (method === 'GET' && name) {
+    const n = canonical(decodeURIComponent(name[1]))
+    if (!NAME.test(n)) return send(res, 200, { status: 'invalid', problem: n.length < 3 ? 'too_short' : 'bad_character' })
+    return send(res, 200, [...accountsV2.values()].some((a) => a.username === n) ? { status: 'taken' } : { status: 'available', name: n })
+  }
+  // A real Cloud asks for more work; one bit keeps the test quick
+  if (method === 'GET' && route === '/signup/challenge') return send(res, 200, { challenge: randomBytes(16).toString('base64url'), bits: 1 })
+  if (method === 'POST' && route === '/signup/start') {
+    const n = canonical(body.name ?? '')
+    if (!NAME.test(n) || !DOMAINS.includes(body.domain)) return fail(400, 'invalid_name', 'That username can’t be used.')
+    if ([...accountsV2.values()].some((a) => a.username === n)) return fail(409, 'name_taken', 'That username is taken.')
+    const id = randomUUID()
+    accountsV2.set(id, { id, username: n, domain: body.domain, pending: true })
+    const { registrationResponse } = opaque.server.createRegistrationResponse({ serverSetup, userIdentifier: id, registrationRequest: body.registrationRequest })
+    return send(res, 200, { accountId: id, registrationResponse })
+  }
+  if (method === 'POST' && route === '/signup/finish') {
+    const a = accountsV2.get(body.accountId)
+    if (!a?.pending) return fail(409, 'name_hold_expired', 'Start again.')
+    Object.assign(a, { pending: false, record: body.registrationRecord, mode: 'none', ...keys(body) })
+    const { status, ...session } = signedInV2(a)
+    return send(res, 200, session)
+  }
+  if (method === 'POST' && route === '/login/start') {
+    const a = v2ByName(body.name ?? '')
+    const live = a && !a.pending ? a : null
+    // Unknown names (and version 1 accounts) get a made-up response, so the client can't tell them apart
+    const { serverLoginState, loginResponse } = opaque.server.startLogin({
+      serverSetup, userIdentifier: live?.id ?? `fake:${(body.name ?? '').toLowerCase()}`, registrationRecord: live?.record ?? null, startLoginRequest: body.startLoginRequest,
+    })
+    const loginId = randomUUID()
+    logins.set(loginId, { account: live, state: serverLoginState })
+    return send(res, 200, { loginId, loginResponse })
+  }
+  if (method === 'POST' && route === '/login/finish') {
+    const l = logins.get(body.loginId)
+    if (!l?.account) return fail(401, 'login_failed', 'Wrong username or password.')
+    try { opaque.server.finishLogin({ serverLoginState: l.state, finishLoginRequest: body.finishLoginRequest }) } catch { return fail(401, 'login_failed', 'Wrong username or password.') }
+    if (l.account.mode === 'totp') { l.finished = true; return send(res, 200, { status: 'two_factor_required', loginId: body.loginId, methods: ['totp', 'recovery_code'] }) }
+    logins.delete(body.loginId)
+    return send(res, 200, signedInV2(l.account))
+  }
+  if (method === 'POST' && route === '/login/two-factor') {
+    const l = logins.get(body.loginId)
+    if (!l?.finished) return fail(401, 'login_failed', 'Sign in again.')
+    if (![totp(TOTP_SECRET), totp(TOTP_SECRET, Date.now() - 30000)].includes(body.code)) return fail(401, 'invalid_code', 'Wrong code')
+    logins.delete(body.loginId)
+    return send(res, 200, signedInV2(l.account))
+  }
+
+  // Signed in from here on
+  const key = cloudTokens.get(bearer(req))
+  if (!key) return fail(401, 'unauthorized', 'Sign in again')
+  if (method === 'POST' && route === '/upgrade/start') {
+    const u = cloudUsers.get(key)
+    if (!u || u.password !== body.password) return fail(401, 'invalid_credentials', 'Wrong password')
+    const { registrationResponse } = opaque.server.createRegistrationResponse({ serverSetup, userIdentifier: u.id, registrationRequest: body.registrationRequest })
+    return send(res, 200, { registrationResponse })
+  }
+  if (method === 'POST' && route === '/upgrade/finish') {
+    const u = cloudUsers.get(key)
+    if (!u || u.password !== body.password) return fail(401, 'invalid_credentials', 'Wrong password')
+    const a = { id: u.id, username: null, email: key, mode: u.mode, record: body.registrationRecord, ...keys(body) }
+    accountsV2.set(a.id, a)
+    console.log(`[cloud] ${key} moved to version 2`)
+    return send(res, 200, { account: publicAccount(a) })
+  }
+  const me = v2ByKey(key)
+  if (!me) return fail(403, 'version_unsupported', 'Not a version 2 account')
+  if (method === 'GET' && route === '/account') return send(res, 200, publicAccount(me))
+  const product = /^\/product-keys\/(pass|mail|drive|meet)$/.exec(route)
+  if (method === 'PUT' && product) { me.productKeys = { ...me.productKeys, [product[1]]: body.envelope }; return send(res, 200, {}) }
+  if (method === 'POST' && route === '/reauth/start') {
+    const { serverLoginState, loginResponse } = opaque.server.startLogin({ serverSetup, userIdentifier: me.id, registrationRecord: me.record, startLoginRequest: body.startLoginRequest })
+    const loginId = randomUUID()
+    logins.set(loginId, { account: me, state: serverLoginState })
+    return send(res, 200, { loginId, loginResponse })
+  }
+  if (method === 'POST' && route === '/reauth/finish') {
+    const l = logins.get(body.loginId)
+    logins.delete(body.loginId)
+    if (l?.account !== me) return fail(401, 'login_failed', 'Wrong password.')
+    try { opaque.server.finishLogin({ serverLoginState: l.state, finishLoginRequest: body.finishLoginRequest }) } catch { return fail(401, 'login_failed', 'Wrong password.') }
+    const reauthToken = `rt_${randomUUID()}`
+    reauths.add(reauthToken)
+    return send(res, 200, { reauthToken })
   }
   return fail(404, 'not_found', 'No such call')
 }
@@ -227,6 +363,9 @@ const PAGES = {
   '/kyc.html': () => page('KYC · Test Site', `<h1>Complete your KYC</h1>
 <form id="kyc"><label>Name as on PAN <input name="pan_name"></label><label>PAN <input name="pan" maxlength="10"></label>
 <label>Aadhaar number <input name="aadhaar_no" maxlength="12"></label><label>Date of birth <input name="dob" placeholder="DD/MM/YYYY"></label><button type="button">Verify</button></form>`),
+  // A server's "add SSH key" form, shaped like a hosting panel's
+  '/ssh.html': () => page('SSH keys · Test Site', `<h1>Add SSH key</h1>
+<form id="ssh" onsubmit="return false"><label>SSH key content <textarea name="ssh_key" rows="4"></textarea></label><label>Name <input name="key_name"></label><button>Save</button></form>`),
   // Passkeys: registers, then signs in, checking the signature with the registered public key (as a server would)
   '/passkey.html': () => page('Passkeys · Test Site', `<h1>Passkeys</h1>
 <form onsubmit="return false"><label>Username <input name="username" autocomplete="username webauthn"></label></form>
@@ -284,7 +423,13 @@ createServer(async (req, res) => {
   let body = {}
   try { body = raw && req.headers['content-type']?.includes('json') ? JSON.parse(raw) : {} } catch { /* not JSON */ }
   try {
-    if (url.pathname.startsWith('/cloud/v1/')) return await cloud(req.method, url.pathname.slice('/cloud/v1'.length), body, res)
+    if (url.pathname.startsWith('/cloud/v1/')) return await cloud(req.method, url.pathname.slice('/cloud/v1'.length), body, res, req)
+    if (url.pathname.startsWith('/cloud/v2/')) return await accountV2(req.method, url.pathname.slice('/cloud/v2'.length), body, res, req)
+    // For the checks: whether an account has moved to version 2, and whether Pass's key is sealed under its account key
+    if (url.pathname === '/test/v2') {
+      const a = v2ByName(url.searchParams.get('name') ?? '')
+      return send(res, a ? 200 : 404, a ? { version: 2, username: a.username, productKeys: Object.keys(a.productKeys ?? {}) } : {})
+    }
     // For the stand-in desktop app (test/desktop-host.ts), which holds the account key as the real app does
     if (url.pathname === '/test/account') return send(res, passAccounts.has(url.searchParams.get('email')) ? 200 : 404, passAccounts.get(url.searchParams.get('email')) ?? {})
     if (url.pathname.startsWith('/pass/')) return await pass(req.method, url.pathname.slice('/pass'.length) + url.search, body, res, req)

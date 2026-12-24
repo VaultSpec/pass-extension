@@ -19,7 +19,7 @@ export function App() {
     case 'signIn': screen = <SignIn />; break
     case 'verify': screen = <VerifyCode email={phase.email} totp={phase.totp} />; break
     case 'approve': screen = <ApproveSignIn email={phase.email} number={phase.number} requestId={phase.requestId} expiresAt={phase.expiresAt} />; break
-    case 'recoveryKit': screen = <RecoveryKit recoveryKey={phase.recoveryKey} />; break
+    case 'recoveryKit': screen = <RecoveryKit recoveryKey={phase.recoveryKey} kind={phase.kind} />; break
     case 'unlock':
       // The desktop app's Touch ID unlock sits above the web app's password screen
       screen = (

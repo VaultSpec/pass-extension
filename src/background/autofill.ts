@@ -25,6 +25,7 @@ import type { DetailRole } from '../content/details'
 import { detailSummary, detailValues, DETAIL_TYPES, suggests } from './details'
 import { assertion, passkeysFor, passkeySummary, refOf, relyingParty } from './passkeys'
 import { vaultChoices, workVault } from '../shared/workVaults'
+import { generateSSHKey } from '../shared/ssh'
 
 export class UserError extends Error {
   constructor(message: string, public code = 'error') { super(message) }
@@ -229,7 +230,8 @@ export async function detailFieldEvent(msg: { trigger: Trigger; role: DetailRole
   if (s.phase.name !== 'unlocked') return null
   if (msg.trigger === 'focus' && !settings.autofill.openOnFocus) return null
   const roles = [...new Set([msg.role, ...cleanRoles(msg.roles)])]
-  if (!detailsFor(s.items, roles).length) return null
+  // An SSH key box always gets the menu: it can make a new key there, even with none saved yet
+  if (!detailsFor(s.items, roles).length && !(msg.role === 'ssh-public-key' && defaultVault(s))) return null
   return { menu: openMenu(sender, msg.role, 'details', { roles }).token }
 }
 
@@ -245,6 +247,7 @@ export async function menuState(t: unknown, sender: Sender) {
       crossOrigin: crossOrigin(m), insecure: page?.scheme === 'http' && !isLocal(page.host),
       logins: [], passkeys: [], suggestion: null,
       details: unlocked ? detailsFor(s.items, m.roles ?? [], m.role as DetailRole).map((i) => detailSummary(i, s.vault(i.vaultId)?.name)) : [],
+      newSSHKey: newSSHKeyOffer(s, m),
     }
   }
   const suggest = m.role === 'new-password' || m.role === 'confirm-password' || (m.kind === 'signup' && m.role !== 'totp')
@@ -258,17 +261,40 @@ export async function menuState(t: unknown, sender: Sender) {
     suggestion: suggest ? generatePassword(20, { digits: true, symbols: true }) : null,
     passkeys: unlocked && m.role === 'username' ? conditionalPasskeys(s.items, m.frameUrl, m.passkey).map((f) => passkeySummary(f, s.vault(f.item.vaultId)?.name)) : [],
     details: [],
+    newSSHKey: null,
   }
 }
 
-export async function menuFill(msg: { token: string; itemId?: string; generated?: string; passkey?: string; allowCrossOrigin?: boolean }, sender: Sender) {
+/** In an SSH key box: the vault a new key would be saved in, or null when there's no box or no vault to save to. */
+function newSSHKeyOffer(s: Awaited<ReturnType<typeof vault>>, m: MenuSession) {
+  if (s.phase.name !== 'unlocked' || m.role !== 'ssh-public-key') return null
+  const target = defaultVault(s)
+  return target ? { title: `${siteTitle(m.topUrl || m.frameUrl)} SSH key`, vault: s.vault(target)?.name ?? '' } : null
+}
+
+/** Makes an Ed25519 key, saves it as an SSH key item, and returns it. The private key stays in the vault. */
+async function createSSHKey(s: Awaited<ReturnType<typeof vault>>, m: MenuSession): Promise<Item> {
+  const offer = newSSHKeyOffer(s, m)
+  const target = defaultVault(s)
+  if (!offer || !target) throw new UserError('You don’t have a vault you can save to.')
+  const pair = await generateSSHKey('ed25519', displayHost(m.topUrl || m.frameUrl))
+  const payload: Payload = {
+    type: 'ssh_key', title: offer.title, favorite: false,
+    private_key: pair.privateKey, public_key: pair.publicKey, key_type: pair.keyType,
+    notes: `Made for ${displayHost(m.topUrl || m.frameUrl)}.`,
+  }
+  return s.save(payload, null, target)
+}
+
+export async function menuFill(msg: { token: string; itemId?: string; generated?: string; passkey?: string; newSSHKey?: boolean; allowCrossOrigin?: boolean }, sender: Sender) {
   const m = menuFor(msg.token, sender)
   if (crossOrigin(m) && !msg.allowCrossOrigin) throw new UserError(`This form is on ${displayHost(m.frameUrl)}, inside another site.`, 'cross_origin')
   const s = await vault()
   let filled: number
   if (m.kind === 'details') {
     if (s.phase.name !== 'unlocked') throw new UserError('Unlock VaultSpec Pass first.', 'locked')
-    const item = s.items.find((i) => i.id === msg.itemId)
+    touch()
+    const item = msg.newSSHKey ? await createSSHKey(s, m) : s.items.find((i) => i.id === msg.itemId)
     if (!item || !suggests(item, m.roles ?? [])) throw new UserError('That item can’t fill this form.')
     menus.delete(m.token)
     touch()

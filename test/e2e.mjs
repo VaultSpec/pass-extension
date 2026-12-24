@@ -1,6 +1,7 @@
 /**
  * End-to-end check in Chromium (Playwright) against the local test site and API stand-in (test/site/serve.mjs):
- * sign-in (emailed code, authenticator code, approval on the phone), the inline menu, filling, save and update
+ * sign-in (emailed code, authenticator code, approval on the phone), VaultSpec accounts version 2 (moving a version 1
+ * account over, username sign-up, OPAQUE sign-in, two-step sign-in), the inline menu, filling, save and update
  * prompts, the sign-up password suggestion, item links, password health, QR scanning, code boxes, a cross-site frame, locking, and the desktop app
  * connection (a stand-in native messaging host, test/desktop-host.ts, in a throwaway profile).
  *
@@ -88,17 +89,26 @@ const noFrame = async (page, name) => {
   for (let i = 0; i < 30 && page.frames().some((x) => x.url().includes(`/${name}.html`)); i++) await page.waitForTimeout(100)
 }
 
-async function signInWithCode(pop) {
-  await pop.waitForSelector('input[type=email]')
-  await pop.fill('input[type=email]', 'code@test.dev')
-  await pop.fill('input[type=password]', PASSWORD)
+/** The sign-in form. With version 2 accounts on, its first box takes a username or an email. */
+const NAME_BOX = 'input[autocomplete=username]'
+async function signInForm(pop, name, password = PASSWORD) {
+  await pop.waitForSelector('text=Username or email')
+  await pop.fill(NAME_BOX, name)
+  await pop.fill('input[type=password]', password)
   await pop.click('button:has-text("Continue")')
+}
+const accountV2 = async (name) => { const r = await fetch(`${SITE}/test/v2?name=${encodeURIComponent(name)}`); return r.ok ? r.json() : null }
+
+/** A version 1 account's last old-style sign-in: the emailed code, then it moves to version 2 and shows its recovery key. */
+async function signInWithCode(pop) {
+  await signInForm(pop, 'code@test.dev')
   await pop.waitForSelector('text=Check your email')
   await pop.locator('.code-inputs input').first().fill('123456')
   await pop.waitForSelector('text=Save your recovery key', { timeout: 20000 })
+  await pop.waitForSelector('text=gets you back into your VaultSpec account and your vault')
   await shot(pop, '01-recovery-kit')
   await pop.click('label.check')
-  await pop.click('button:has-text("Create My Vault")')
+  await pop.click('button:has-text("Continue")')
   await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
 }
 
@@ -106,7 +116,8 @@ try {
   const { ctx, sw, id } = await launch()
   const page = await ctx.newPage()
 
-  step('Sign in with an emailed code (first use: new vault)')
+  step('Sign in with an emailed code (first use: moves the account to version 2, new vault)')
+  assert.equal(await accountV2('code@test.dev'), null, 'starts as a version 1 account')
   await page.goto(`${SITE}/login.html`)
   let pop = await openPopup(ctx, sw, id)
   await shot(pop, '00-sign-in')
@@ -114,6 +125,11 @@ try {
   await pop.waitForSelector('text=Your vault is empty')
   await shot(pop, '02-empty-vault')
   ok('signed in, vault created, popup shows this site')
+  const moved = await accountV2('code@test.dev')
+  assert.equal(moved?.version, 2)
+  for (let i = 0; i < 30 && !(await accountV2('code@test.dev')).productKeys.includes('pass'); i++) await pop.waitForTimeout(100)
+  assert.deepEqual((await accountV2('code@test.dev')).productKeys, ['pass'])
+  ok('account moved to version 2, with one recovery key; Pass’s key sealed under the account key')
   await pop.close()
 
   step('Offer to save after signing in')
@@ -469,6 +485,40 @@ try {
   assert.equal(await page.inputValue('input[name=aadhaar_no]'), '234567890123')
   ok('PAN and Aadhaar filled, with the name and date of birth (DD/MM/YYYY)')
 
+  step('SSH keys: make one in a server\'s "add SSH key" box, then fill it again')
+  await page.goto(`${SITE}/ssh.html`)
+  await page.click('textarea[name=ssh_key]')
+  menu = await frame(page, 'menu')
+  await menu.waitForSelector('text=New SSH key')
+  await shot(page, '22-ssh-menu')
+  await menu.click('button:has-text("New SSH key")')
+  await noFrame(page, 'menu')
+  const filledKey = await page.inputValue('textarea[name=ssh_key]')
+  assert.match(filledKey, /^ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]+=* localhost$/)
+  assert.equal(await page.inputValue('input[name=key_name]'), '', 'the key name box is left alone')
+  ok('new Ed25519 key made and its public key filled')
+  pop = await openPopup(ctx, sw, id)
+  const savedKey = await pop.evaluate(async () => {
+    const r = await chrome.runtime.sendMessage({ type: 'store.call', method: 'sync', args: [] })
+    const item = r.value.snapshot.items.find((i) => i.payload.type === 'ssh_key')
+    return item && { title: item.payload.title, pub: item.payload.public_key, priv: item.payload.private_key, keyType: item.payload.key_type }
+  })
+  await pop.close()
+  assert.equal(savedKey?.title, 'Localhost SSH key')
+  assert.equal(savedKey.pub, filledKey)
+  assert.equal(savedKey.keyType, 'ssh-ed25519')
+  assert.ok(savedKey.priv.startsWith('-----BEGIN OPENSSH PRIVATE KEY-----'), 'the private key is saved in the vault')
+  assert.ok(!filledKey.includes('PRIVATE'), 'the private key never reaches the page')
+  ok('saved as "Localhost SSH key" with its private key, in the vault only')
+  await page.fill('textarea[name=ssh_key]', '')
+  await page.click('input[name=key_name]')
+  await page.click('textarea[name=ssh_key]')
+  menu = await frame(page, 'menu')
+  await menu.click('button:has-text("Localhost SSH key")')
+  await noFrame(page, 'menu')
+  assert.equal(await page.inputValue('textarea[name=ssh_key]'), filledKey)
+  ok('the saved key is offered and fills its public key again')
+
   step('Passkeys: save one in Pass, sign in with it (modal and in the username field)')
   await page.goto(`${SITE}/passkey.html`)
   await page.click('#register')
@@ -548,13 +598,10 @@ try {
       const page = await ctx.newPage()
       await page.goto(`${SITE}/login.html`)
       let pop = await openPopup(ctx, sw, id)
-      await pop.waitForSelector('input[type=email]')
-      await pop.fill('input[type=email]', 'code@test.dev')
-      await pop.fill('input[type=password]', PASSWORD)
-      await pop.click('button:has-text("Continue")')
-      await pop.locator('.code-inputs input').first().fill('123456')
+      // Moved to version 2 in the first step: OPAQUE now, so no emailed code
+      await signInForm(pop, 'code@test.dev')
       await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
-      ok('signed in to the existing account')
+      ok('signed in to the existing (now version 2) account, without a code')
 
       await fromMenu(pop, 'Settings')
       await pop.click('button:has-text("Connect")')
@@ -612,19 +659,31 @@ try {
     }
   }
 
-  step('Sign in with an authenticator code')
+  step('Sign in with an authenticator code, then again with two-step sign-in on version 2')
   {
     const { ctx, sw, id } = await launch()
     const pop = await openPopup(ctx, sw, id)
-    await pop.waitForSelector('input[type=email]')
-    await pop.fill('input[type=email]', 'totp@test.dev')
-    await pop.fill('input[type=password]', PASSWORD)
-    await pop.click('button:has-text("Continue")')
+    await signInForm(pop, 'totp@test.dev')
     await pop.waitForSelector('text=Enter your authenticator code')
     await shot(pop, '13-totp')
     await pop.locator('.code-inputs input').first().fill(totp('JBSWY3DPEHPK3PXP'))
     await pop.waitForSelector('text=Save your recovery key', { timeout: 20000 })
     ok('authenticator code accepted')
+    await pop.click('label.check')
+    await pop.click('button:has-text("Continue")')
+    await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
+    assert.equal((await accountV2('totp@test.dev'))?.version, 2)
+    ok('moved to version 2, vault created')
+    await ctx.close()
+  }
+  {
+    const { ctx, sw, id } = await launch()
+    const pop = await openPopup(ctx, sw, id)
+    await signInForm(pop, 'totp@test.dev')
+    await pop.waitForSelector('text=Enter your authenticator code')
+    await pop.locator('.code-inputs input').first().fill(totp('JBSWY3DPEHPK3PXP'))
+    await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
+    ok('version 2 sign-in asks for the authenticator code, then opens the same vault')
     await ctx.close()
   }
 
@@ -632,16 +691,62 @@ try {
   {
     const { ctx, sw, id } = await launch()
     const pop = await openPopup(ctx, sw, id)
-    await pop.waitForSelector('input[type=email]')
-    await pop.fill('input[type=email]', 'approve@test.dev')
-    await pop.fill('input[type=password]', PASSWORD)
-    await pop.click('button:has-text("Continue")')
+    // Cloud has no approvals for version 2 sign-ins yet, so this one stays on the old sign-in
+    await signInForm(pop, 'approve@test.dev')
     await pop.waitForSelector('text=Approve on your phone')
     await pop.waitForSelector('text=42')
     await shot(pop, '14-approve')
     await pop.waitForSelector('text=Save your recovery key', { timeout: 20000 })
     ok('approved on the (stand-in) phone')
     await ctx.close()
+  }
+
+  step('Version 2: create an account with a username, then sign in with it')
+  {
+    const NAME = 'e2e.tester', NEW_PASSWORD = 'a new version two password'
+    const { ctx, sw, id } = await launch()
+    let pop = await openPopup(ctx, sw, id)
+    await pop.click('button:has-text("Create an account")')
+    await pop.waitForSelector('text=Create your VaultSpec account')
+    await pop.fill('input[aria-label=Username]', 'x')
+    await pop.waitForSelector('text=/at least 3|too short/i')
+    await pop.fill('input[aria-label=Username]', NAME)
+    await pop.waitForSelector(`text=${NAME}@vaultspecmail.com is yours to take`)
+    await shot(pop, '19-create-account')
+    const [pw, again] = await pop.locator('input[type=password]').all()
+    await pw.fill(NEW_PASSWORD)
+    await again.fill(NEW_PASSWORD)
+    await pop.click('button:has-text("Create Account")')
+    await pop.waitForSelector('text=Save your recovery key', { timeout: 30000 })
+    const kit = await pop.textContent('[aria-label="Recovery key"]')
+    assert.match(kit.trim(), /^([A-Z2-7]{4}-){12}[A-Z2-7]{4}$/)
+    await pop.click('label.check')
+    await pop.click('button:has-text("Continue")')
+    await pop.waitForSelector('text=Your vault is empty', { timeout: 20000 })
+    assert.equal((await accountV2(NAME))?.username, NAME)
+    ok('username account made with keys from this device; one recovery key; vault created')
+    await ctx.close()
+
+    // The old sign-in doesn't know an account made on version 2: it has no password to check there
+    const old = await fetch(`${SITE}/cloud/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: `${NAME}@vaultspecmail.com`, password: NEW_PASSWORD }) })
+    assert.equal(old.status, 401)
+
+    const second = await launch()
+    pop = await openPopup(second.ctx, second.sw, second.id)
+    await signInForm(pop, NAME, 'not the password at all')
+    await pop.waitForSelector('text=Wrong username or password.')
+    ok('a wrong password is refused')
+    await signInForm(pop, `${NAME}@vaultspec.me`, NEW_PASSWORD)
+    await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
+    await pop.waitForSelector('text=Your vault is empty')
+    ok('signed in with the other address and the password alone (OPAQUE), same vault')
+    await fromMenu(pop, 'Lock')
+    await pop.waitForSelector('text=Unlock your vault')
+    await pop.fill('input[type=password]', NEW_PASSWORD)
+    await pop.click('button:has-text("Unlock")')
+    await pop.waitForSelector('input[aria-label=Search]', { timeout: 20000 })
+    ok('locked and unlocked with the same password')
+    await second.ctx.close()
   }
 
   console.log('\nAll end-to-end checks passed.')

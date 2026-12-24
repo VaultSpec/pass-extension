@@ -20,6 +20,8 @@ interface State {
   passkeys: { ref: string; title: string; userName: string; vault: string; icon: Payload }[]
   /** Cards, identities and IDs, in a card, address or ID field. */
   details: { id: string; title: string; subtitle: string; vault: string; icon: Payload }[]
+  /** In an SSH key box: what a new key would be called, and the vault it would be saved in. */
+  newSSHKey: { title: string; vault: string } | null
 }
 
 const token = location.hash.slice(1)
@@ -49,7 +51,7 @@ function Menu() {
   }, [state, error])
 
   const close = () => void ask({ type: 'menu.close', token }).catch(() => {})
-  const fill = async (body: { itemId?: string; generated?: string; passkey?: string }) => {
+  const fill = async (body: { itemId?: string; generated?: string; passkey?: string; newSSHKey?: boolean }) => {
     setBusy(true); setError(null)
     try { await ask({ type: 'menu.fill', token, allowCrossOrigin: allowCross, ...body }) }
     catch (e) { setError((e as Error).message); setBusy(false) }
@@ -60,7 +62,9 @@ function Menu() {
   if (state?.suggestion) rows.push({ key: 'gen', run: () => void fill({ generated: state.suggestion! }) })
   for (const l of state?.logins ?? []) rows.push({ key: l.id, run: () => void fill({ itemId: l.id }) })
   for (const d of state?.details ?? []) rows.push({ key: d.id, run: () => void fill({ itemId: d.id }) })
+  if (state?.newSSHKey) rows.push({ key: 'new-ssh', run: () => void fill({ newSSHKey: true }) })
   const details = state?.kind === 'details'
+  const ssh = state?.role === 'ssh-public-key'
   const passkeyCount = state?.passkeys.length ?? 0
 
   useEffect(() => {
@@ -76,7 +80,7 @@ function Menu() {
 
   const blockedByOrigin = !!state?.crossOrigin && !allowCross
   const what = state?.role === 'totp' ? 'one-time code' : 'login'
-  const list = state?.passkeys.length || state?.suggestion || state?.logins.length || state?.details.length
+  const list = state?.passkeys.length || state?.suggestion || state?.logins.length || state?.details.length || state?.newSSHKey
 
   return (
     <div ref={ref} className="frame" role="dialog" aria-label="VaultSpec Pass">
@@ -102,7 +106,7 @@ function Menu() {
 
       {state && !state.unlocked ? (
         <div className="frame-body">
-          <div className="row" style={{ gap: 10 }}><Lock size={16} className="muted" /><span>{state.signedIn ? 'VaultSpec Pass is locked.' : `Sign in to VaultSpec Pass to fill ${details ? 'cards and details' : 'logins'}.`}</span></div>
+          <div className="row" style={{ gap: 10 }}><Lock size={16} className="muted" /><span>{state.signedIn ? 'VaultSpec Pass is locked.' : `Sign in to VaultSpec Pass to fill ${ssh ? 'SSH keys' : details ? 'cards and details' : 'logins'}.`}</span></div>
           <button className="btn btn-primary btn-sm" onClick={() => void ask({ type: 'menu.unlock' }).catch((e: Error) => setError(e.message))}>
             {state.signedIn ? 'Unlock' : 'Sign In'}
           </button>
@@ -154,15 +158,25 @@ function Menu() {
               <ItemIcon payload={d.icon} size={28} />
               <span className="grow" style={{ minWidth: 0 }}>
                 <span className="t truncate" style={{ display: 'block' }}>{d.title}</span>
-                <span className="s truncate" style={{ display: 'block' }}>{d.subtitle || d.vault}</span>
+                <span className="s truncate" style={{ display: 'block' }}>{ssh ? `Fill public key · ${d.subtitle || d.vault}` : d.subtitle || d.vault}</span>
               </span>
             </button>
           ))}
+          {state.newSSHKey ? (
+            <button className="frame-row" role="option" aria-selected={selected === state.details.length} onMouseEnter={() => setSelected(state.details.length)}
+              disabled={busy} onClick={() => void fill({ newSSHKey: true })}>
+              <span className="disc" style={{ width: 28, height: 28, color: 'var(--accent-text)' }}><KeyRound size={14} /></span>
+              <span className="grow" style={{ minWidth: 0 }}>
+                <span className="t truncate" style={{ display: 'block' }}>{busy ? 'Making a new key…' : 'New SSH key'}</span>
+                <span className="s truncate" style={{ display: 'block' }}>Ed25519 · saved as “{state.newSSHKey.title}” in {state.newSSHKey.vault}</span>
+              </span>
+            </button>
+          ) : null}
         </div>
       ) : null}
 
       {state?.unlocked && !blockedByOrigin && !list ? (
-        <div className="frame-note">{details ? 'No cards or details that fit this form.' : `No ${what}s saved for ${state.host}.`}</div>
+        <div className="frame-note">{ssh ? 'No vault you can save a new SSH key to.' : details ? 'No cards or details that fit this form.' : `No ${what}s saved for ${state.host}.`}</div>
       ) : null}
       {error ? <div className="frame-note" style={{ color: 'var(--danger)' }} role="alert">{error}</div> : null}
 
