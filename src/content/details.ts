@@ -1,6 +1,7 @@
 /**
  * Card, address and ID fields: what each is for, and filling them. Sign-in fields are found by detect.ts; these are
- * the rest of a checkout, sign-up or KYC form (card number, name, address, Aadhaar, PAN).
+ * the rest of a checkout, sign-up or KYC form (card number, name, address, Aadhaar, PAN), and the box where a server
+ * or code host asks for an SSH public key.
  */
 import { setValue } from './fill'
 
@@ -9,11 +10,12 @@ export type DetailRole =
   | 'name' | 'given-name' | 'family-name' | 'email' | 'tel' | 'organization' | 'bday'
   | 'street-address' | 'address-line1' | 'address-line2' | 'postal-code'
   | 'aadhaar' | 'pan'
+  | 'ssh-public-key'
 
-export type DetailGroup = 'card' | 'person' | 'id'
+export type DetailGroup = 'card' | 'person' | 'id' | 'ssh'
 
 export const groupOf = (role: DetailRole): DetailGroup =>
-  role.startsWith('cc-') ? 'card' : role === 'aadhaar' || role === 'pan' ? 'id' : 'person'
+  role.startsWith('cc-') ? 'card' : role === 'aadhaar' || role === 'pan' ? 'id' : role === 'ssh-public-key' ? 'ssh' : 'person'
 
 export type DetailElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 export interface DetailField { el: DetailElement; role: DetailRole }
@@ -40,7 +42,7 @@ const RULES: [RegExp, DetailRole][] = [
   [/first.?name|given.?name|\bfname\b|forename/i, 'given-name'],
   [/last.?name|family.?name|surname|\blname\b/i, 'family-name'],
   [/company|organi[sz]ation|business.?name/i, 'organization'],
-  [/^(?!.*(user|login|company|business|card|father|mother|spouse|nominee|file|nick)).*(full.?name|your.?name|\bname\b)/i, 'name'],
+  [/^(?!.*(user|login|company|business|card|father|mother|spouse|nominee|file|nick|key|ssh|token|server|host|device)).*(full.?name|your.?name|\bname\b)/i, 'name'],
   [/address.?(line)?.?2|apartment|\bapt\b|suite|flat|landmark/i, 'address-line2'],
   [/address.?(line)?.?1|street|house|building/i, 'address-line1'],
   [/address/i, 'street-address'],
@@ -58,6 +60,25 @@ function words(el: DetailElement): string {
   return parts.filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * An SSH public key box: "SSH key content" (Hostinger), "Key" with "Begins with 'ssh-rsa'…" (GitHub), "Public key".
+ * The key's name or title field next to it, and anything asking for a private key, isn't one.
+ */
+const SSH_WORDS = /\bssh\b|authori[sz]ed.?keys?|public.?key|\bpub.?key/i
+const NOT_SSH = /private|passphrase|fingerprint|\b(name|title|label|comment)\b/i
+const SSH_EXAMPLE = /(ssh-(rsa|ed25519|dss)|ecdsa-sha2|sk-ssh|sk-ecdsa)/i
+
+function isSSHPublicKey(el: DetailElement, w: string): boolean {
+  if (el instanceof HTMLSelectElement) return false
+  const example = SSH_EXAMPLE.test(`${(el as HTMLInputElement).placeholder ?? ''} ${el.getAttribute('aria-describedby') ? describedBy(el) : ''}`)
+  return example || (SSH_WORDS.test(w) && !NOT_SSH.test(w))
+}
+
+function describedBy(el: Element): string {
+  const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
+  return ids.map((id) => el.ownerDocument.getElementById(id)?.textContent ?? '').join(' ')
+}
+
 const FILLABLE = new Set(['text', 'email', 'tel', 'number', 'date', 'month', ''])
 
 /** What a field is for, or null. Passwords, search boxes and one-time codes are never details. */
@@ -70,6 +91,7 @@ export function detailRole(el: Element): DetailRole | null {
   const token = ac.at(-1)
   if (token && AUTOCOMPLETE[token]) return AUTOCOMPLETE[token]
   const w = words(el)
+  if (isSSHPublicKey(el, w)) return 'ssh-public-key'
   if (!w || /search|captcha|coupon|promo|otp|one.?time/i.test(w)) return null
   for (const [re, role] of RULES) if (re.test(w)) return role
   if (el instanceof HTMLInputElement && el.type === 'email') return 'email'
@@ -95,7 +117,8 @@ export function detailFields(el: Element | null, isVisible: (el: HTMLElement) =>
     const role = detailRole(x)
     if (role && isVisible(x)) out.push({ el: x, role })
   }
-  return out
+  // A form for adding an SSH key isn't a sign-up or address form: its "Name" is the key's name
+  return out.some((f) => f.role === 'ssh-public-key') ? out.filter((f) => f.role === 'ssh-public-key') : out
 }
 
 export type DetailValues = Partial<Record<DetailRole, string>>

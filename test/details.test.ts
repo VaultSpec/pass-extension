@@ -101,3 +101,35 @@ describe('values', () => {
     expect(dob.value).toBe('05/04/1990')
   })
 })
+
+describe('SSH public key boxes', () => {
+  const pub = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILu6ivupMSF+2oQi7VeSyts6rmhXpGY+a3t/P2Id4395 me@laptop'
+
+  it('finds the box on Hostinger- and GitHub-style forms, not the name next to it', () => {
+    expect(roles(`<form><label for="k">SSH key content</label><textarea id="k"></textarea><label for="n">Name</label><input id="n"></form>`))
+      .toEqual(['ssh-public-key'])
+    expect(roles(`<form><input name="ssh_key[title]"><label for="key">Key</label>
+      <textarea id="key" name="ssh_key[key]" placeholder="Begins with 'ssh-rsa', 'ecdsa-sha2-nistp256', 'ssh-ed25519'"></textarea></form>`))
+      .toEqual(['ssh-public-key'])
+    expect(roles(`<form><label for="p">Public key</label><textarea id="p"></textarea></form>`)).toEqual(['ssh-public-key'])
+  })
+
+  it('never takes a private key, passphrase or key name box', () => {
+    expect(roles(`<form><label for="a">SSH private key</label><textarea id="a"></textarea>
+      <label for="b">SSH key passphrase</label><input id="b"><label for="c">SSH key name</label><input id="c"></form>`)).toEqual([])
+    expect(detailRole(Object.assign(document.createElement('input'), { type: 'password', name: 'ssh_key' }))).toBeNull()
+  })
+
+  it('fills only the public key of an SSH key item', () => {
+    const key = item({ type: 'ssh_key', private_key: '-----BEGIN OPENSSH PRIVATE KEY-----\nsecret\n-----END OPENSSH PRIVATE KEY-----\n', public_key: pub })
+    const r: DetailRole[] = ['ssh-public-key']
+    expect(suggests(key, r)).toBe(true)
+    expect(detailValues(key.payload, r)).toEqual({ 'ssh-public-key': pub })
+    expect(suggests(key, ['name', 'email'])).toBe(false)
+    expect(suggests(item({ type: 'ssh_key', public_key: 'not a key' }), r)).toBe(false)
+    expect(suggests(item({ type: 'identity', full_name: 'Me' }), r)).toBe(false)
+    const [field] = fields(`<form><label for="k">SSH key</label><textarea id="k"></textarea></form>`)
+    expect(fillDetails([field], detailValues(key.payload, r))).toBe(1)
+    expect((field.el as HTMLTextAreaElement).value).toBe(pub)
+  })
+})

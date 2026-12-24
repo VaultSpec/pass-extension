@@ -227,6 +227,9 @@ const PAGES = {
   '/kyc.html': () => page('KYC · Test Site', `<h1>Complete your KYC</h1>
 <form id="kyc"><label>Name as on PAN <input name="pan_name"></label><label>PAN <input name="pan" maxlength="10"></label>
 <label>Aadhaar number <input name="aadhaar_no" maxlength="12"></label><label>Date of birth <input name="dob" placeholder="DD/MM/YYYY"></label><button type="button">Verify</button></form>`),
+  // A server's "add SSH key" form, shaped like a hosting panel's
+  '/ssh.html': () => page('SSH keys · Test Site', `<h1>Add SSH key</h1>
+<form id="ssh" onsubmit="return false"><label>SSH key content <textarea name="ssh_key" rows="4"></textarea></label><label>Name <input name="key_name"></label><button>Save</button></form>`),
   // Passkeys: registers, then signs in, checking the signature with the registered public key (as a server would)
   '/passkey.html': () => page('Passkeys · Test Site', `<h1>Passkeys</h1>
 <form onsubmit="return false"><label>Username <input name="username" autocomplete="username webauthn"></label></form>

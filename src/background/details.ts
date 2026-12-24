@@ -1,14 +1,15 @@
 /**
- * Cards, identities and Indian IDs (Aadhaar, PAN) for card, address and KYC forms: which items fit a form, and the
- * values they fill. The content script says which roles the form has; values go only to the frame the menu was for.
+ * Cards, identities and Indian IDs (Aadhaar, PAN) for card, address and KYC forms, and SSH keys for a site's
+ * "add SSH key" box: which items fit a form, and the values they fill. Only an SSH key's public half is ever filled. The content script says which roles the form has; values go only to the frame the menu was for.
  */
 import { displayTitle, text } from '../../pass-fe/web/src/lib/items'
 import type { Item } from '../../pass-fe/web/src/lib/store'
 import type { Payload } from '../../pass-fe/web/src/lib/items'
 import type { DetailGroup, DetailRole, DetailValues } from '../content/details'
 import { groupOf } from '../content/details'
+import { describePublicKey, publicBlob, sshFingerprint } from '../shared/ssh'
 
-export const DETAIL_TYPES = ['card', 'identity', 'aadhaar', 'pan'] as const
+export const DETAIL_TYPES = ['card', 'identity', 'aadhaar', 'pan', 'ssh_key'] as const
 
 /** "08/29", "8/2029", "2029-08" → ["08", "2029"]. */
 export function expiry(raw: string): [string, string] | null {
@@ -27,6 +28,7 @@ function fills(type: string, group: DetailGroup, groups: Set<DetailGroup>) {
     case 'card': return group === 'card'
     case 'identity': return group === 'person'
     case 'aadhaar': case 'pan': return group === 'id' || (group === 'person' && groups.has('id'))
+    case 'ssh_key': return group === 'ssh'
     default: return false
   }
 }
@@ -50,6 +52,8 @@ export function detailValues(p: Payload, roles: DetailRole[]): DetailValues {
     'postal-code': /\b\d{6}\b|\b\d{5}(-\d{4})?\b/.exec(text(p, 'address'))?.[0],
     aadhaar: text(p, 'aadhaar_number').replace(/\D/g, ''),
     pan: text(p, 'pan_number').replace(/\s/g, '').toUpperCase(),
+    // The public key only, and only when it really is one
+    'ssh-public-key': publicBlob(text(p, 'public_key')) ? text(p, 'public_key').trim() : undefined,
   }
   const out: DetailValues = {}
   for (const role of new Set(roles)) {
@@ -70,6 +74,7 @@ export function suggests(item: Item, roles: DetailRole[]): boolean {
     : p.type === 'identity' ? person.length >= (has('email') || has('tel') ? 2 : 1)
     : p.type === 'aadhaar' ? has('aadhaar')
     : p.type === 'pan' ? has('pan')
+    : p.type === 'ssh_key' ? has('ssh-public-key')
     : false
   return fit && Object.keys(detailValues(p, roles)).length > 0
 }
@@ -82,6 +87,11 @@ export function detailSubtitle(p: Payload): string {
     case 'identity': return text(p, 'email') || text(p, 'phone') || text(p, 'address').split('\n')[0]
     case 'aadhaar': { const d = last4(text(p, 'aadhaar_number')); return d ? `Aadhaar •••• ${d}` : 'Aadhaar' }
     case 'pan': { const v = text(p, 'pan_number').toUpperCase(); return v ? `PAN ${v.slice(0, 2)}••••${v.slice(-2)}` : 'PAN' }
+    case 'ssh_key': {
+      const key = text(p, 'public_key')
+      const fp = sshFingerprint(key)
+      return [describePublicKey(key), fp ? `${fp.slice(0, 15)}…` : ''].filter(Boolean).join(' · ')
+    }
     default: return ''
   }
 }
