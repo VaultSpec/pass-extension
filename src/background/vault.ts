@@ -11,6 +11,7 @@ import type { Item, ItemLink, OrgInfo, Phase, VaultInfo } from '../../pass-fe/we
 import { lockAfter } from '../../pass-fe/web/src/lib/recovery'
 import type { AppRules } from '../../pass-fe/web/src/lib/recovery'
 import { argon2Direct } from '../../pass-fe/web/src/crypto/argon2'
+import { DOMAINS, type Domain } from '../../pass-fe/web/src/account'
 import { ext } from '../shared/ext'
 import { getSettings } from '../shared/settings'
 import { MirrorStorage, sessionArea } from './storage'
@@ -37,6 +38,8 @@ export interface Snapshot {
   links: ItemLink[]
   sharedVaults: PassStore['sharedVaults']
   unlocked: boolean
+  /** Whether Cloud has version 2 accounts on (usernames, OPAQUE sign-in): null until checked. */
+  accountsV2: boolean | null
 }
 
 export function browserName() {
@@ -106,7 +109,7 @@ export function snapshot(s: PassStore): Snapshot {
     syncing: s.syncing, syncError: s.syncError,
     vaults: s.vaults.map((v) => ({ ...v, key: [] })),
     orgs: s.orgs, rules: s.rules, items: s.items, generated: s.generated,
-    links: s.links, sharedVaults: s.sharedVaults, unlocked: s.phase.name === 'unlocked',
+    links: s.links, sharedVaults: s.sharedVaults, unlocked: s.phase.name === 'unlocked', accountsV2: s.accountsV2,
   }
 }
 
@@ -140,7 +143,14 @@ export async function call(method: string, args: unknown[]): Promise<unknown> {
     return { once: once === true, expiresAt: end }
   }
   switch (method) {
+    case 'checkAccounts': return s.checkAccounts()
+    case 'checkName': return s.checkName(str(0))
     case 'signIn': return s.signIn(str(0), str(1))
+    case 'createAccount': {
+      const domain = str(1)
+      if (!(DOMAINS as readonly string[]).includes(domain)) throw new Error('Choose an address.')
+      return s.createAccount(str(0), domain as Domain, str(2))
+    }
     case 'createCloudAccount': return s.createCloudAccount(str(0), str(1))
     case 'requestApprovalAgain': return s.requestApprovalAgain()
     case 'useCodeInstead': return s.useCodeInstead()

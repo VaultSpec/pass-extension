@@ -23,6 +23,8 @@ const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))
 
 const PASS_API = process.env.PASS_API ?? 'https://pass-api.vaultspec.in'
 const CLOUD_API = process.env.CLOUD_API ?? 'https://api.vaultspec.in/v1'
+/** Cloud's root, for VaultSpec accounts version 2 (/v2/*): the same server as CLOUD_API, without /v1. */
+const ACCOUNT_API = process.env.ACCOUNT_API ?? CLOUD_API.replace(/\/v1\/?$/, '')
 const ATTACHMENTS = 'https://*.t3.storageapi.dev'
 /** Password Health's breach check, when the user starts it: the first 5 characters of a hash, never a password. */
 const BREACHES = 'https://api.pwnedpasswords.com'
@@ -32,9 +34,10 @@ const browsers = targets.length ? targets : ['chrome', 'firefox', 'safari']
 const define = {
   'import.meta.env.VITE_PASS_API': JSON.stringify(PASS_API),
   'import.meta.env.VITE_CLOUD_API': JSON.stringify(CLOUD_API),
+  'import.meta.env.VITE_ACCOUNT_API': JSON.stringify(ACCOUNT_API),
   'process.env.NODE_ENV': JSON.stringify('production'),
 }
-const dedupe = ['@noble/hashes', '@noble/curves', '@noble/post-quantum', 'hash-wasm', 'jsqr', 'react', 'react-dom', 'lucide-react', 'fflate', 'uqr']
+const dedupe = ['@noble/hashes', '@noble/curves', '@noble/post-quantum', '@noble/ciphers', '@serenity-kit/opaque', 'hash-wasm', 'jsqr', 'react', 'react-dom', 'lucide-react', 'fflate', 'uqr']
 
 /** Who can open a vault is managed on the web, like the account's other settings (src/pages/popup/Sharing.tsx). */
 const webSharing = {
@@ -101,7 +104,7 @@ const origin = (u) => new URL(u).origin
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
-  `connect-src 'self' ${origin(PASS_API)} ${origin(CLOUD_API)} ${ATTACHMENTS} ${BREACHES}`,
+  `connect-src 'self' ${[...new Set([PASS_API, CLOUD_API, ACCOUNT_API].map(origin))].join(' ')} ${ATTACHMENTS} ${BREACHES}`,
   "img-src 'self' data: blob: https:",   // a login's icon comes from its own site
   "style-src 'self' 'unsafe-inline'",
   "object-src 'none'",

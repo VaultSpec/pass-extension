@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react'
 import type { GeneratedPassword, Item, ItemLink, NewFile, OrgInfo, Phase, VaultInfo } from '../../pass-fe/web/src/lib/store'
 import type { Attachment, Payload } from '../../pass-fe/web/src/lib/items'
 import type { StorageUsage } from '../../pass-fe/web/src/lib/api'
+import type { Domain, NameStatus } from '../../pass-fe/web/src/account'
 import { isManager } from '../../pass-fe/web/src/lib/orgs'
 import type { Snapshot } from '../background/vault'
 import { ext } from '../shared/ext'
@@ -24,7 +25,7 @@ const unb64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(
 
 const EMPTY: Snapshot = {
   phase: { name: 'signIn' }, email: '', remember: true, fingerprint: '', selectedVault: null, syncing: false, syncError: null,
-  vaults: [], orgs: [], rules: { autoLock: null, clearClipboard: null, secondPasswordLength: 10, noExport: [] }, items: [], generated: [], links: [], sharedVaults: [], unlocked: false,
+  vaults: [], orgs: [], rules: { autoLock: null, clearClipboard: null, secondPasswordLength: 10, noExport: [] }, items: [], generated: [], links: [], sharedVaults: [], unlocked: false, accountsV2: null,
 }
 
 class RemoteStore {
@@ -78,6 +79,8 @@ class RemoteStore {
   get generated(): GeneratedPassword[] { return this.snap.generated }
   get links(): ItemLink[] { return this.snap.links }
   get sharedVaults() { return this.snap.sharedVaults }
+  /** Whether Cloud has version 2 accounts on: null until checked. */
+  get accountsV2() { return this.snap.accountsV2 }
   get hasShared() { return this.links.length > 0 || this.sharedVaults.length > 0 }
   get visibleItems() { return this.selectedVault ? this.items.filter((i) => i.vaultId === this.selectedVault) : this.items }
 
@@ -86,9 +89,12 @@ class RemoteStore {
     return this.items.find((i) => Object.values(i.payload).includes(value) || i.payload.fields?.some((f) => f.value === value))
   }
 
-  // Sign-in
+  // Sign-in. Version 2 accounts (usernames, OPAQUE) run in the background too: the password and account key stay there
   setRemember(remember: boolean) { void this.call('setRemember', remember) }
-  signIn(email: string, password: string) { return this.call<void>('signIn', email, password) }
+  checkAccounts() { return this.call<boolean>('checkAccounts') }
+  checkName(name: string) { return this.call<NameStatus>('checkName', name) }
+  signIn(name: string, password: string) { return this.call<void>('signIn', name, password) }
+  createAccount(name: string, domain: Domain, password: string) { return this.call<void>('createAccount', name, domain, password) }
   createCloudAccount(email: string, password: string) { return this.call<void>('createCloudAccount', email, password) }
   requestApprovalAgain() { return this.call<void>('requestApprovalAgain') }
   useCodeInstead() { return this.call<void>('useCodeInstead') }
